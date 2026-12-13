@@ -21,7 +21,8 @@ dip-python-lab/
 │   ├── spatial.py              # Ch 3: point ops, histogram eq/matching, 2D conv/corr, separable filters
 │   ├── frequency.py            # Ch 4: 2D DFT, 2Mx2N padding, LP/HP, Laplacian, homomorphic, notch, FFT
 │   ├── restoration.py          # Ch 5: noise PDFs, adaptive median, Wiener/CLS, Radon & FBP
-│   └── color.py                # Ch 6: CMY/CMYK, HSI, CIE Lab, pseudocolor, HSI eq, Di Zenzo edges
+│   ├── color.py                # Ch 6: CMY/CMYK, HSI, CIE Lab, pseudocolor, HSI eq, Di Zenzo edges
+│   └── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -38,7 +39,7 @@ dip-python-lab/
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Complete (4 tests) |
 | 6 | Color Image Processing | `dip.color` | Complete (7 tests) |
-| 7 | Wavelet and Other Image Transforms | `dip.transforms` | Planned |
+| 7 | Wavelet and Other Image Transforms | `dip.transforms` | Complete (4 tests) |
 | 8 | Image Compression and Watermarking | `dip.compression` | Planned |
 | 9 | Morphological Image Processing | `dip.morphology` | Planned |
 | 10 | Image Segmentation | `dip.segmentation` | Planned |
@@ -67,6 +68,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 6 — Color Space Equalization (HSI vs. RGB) & Di Zenzo Vector Edge Detection
 ![Chapter 6 Benchmark](experiments/figures/ch06_color_spaces_and_eq.png)
+
+### Chapter 7 — Orthogonal 8x8 Transform Bases, KLT Energy Compaction & 2-D Haar FWT
+![Chapter 7 Benchmark](experiments/figures/ch07_basis_and_compaction.png)
 
 ---
 

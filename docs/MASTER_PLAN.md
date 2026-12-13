@@ -130,7 +130,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 7 — Wavelet and Other Image Transforms
-- **Status:** Planned (`src/dip/transforms.py`, `tests/test_transforms.py`)
+- **Status:** **Complete** ([src/dip/transforms.py](../src/dip/transforms.py), [tests/test_transforms.py](../tests/test_transforms.py), [ch07_transforms_and_wavelets.ipynb](../experiments/ch07_transforms_and_wavelets.ipynb))
 - **Gonzalez 4e Scope (pp. 463–538):**
   - Sec. 7.1–7.5: Matrix-based separable unitary transforms ($T = A F B$), basis images, correlation, time-frequency tiling.
   - Sec. 7.6–7.9: Discrete Cosine Transform (**DCT**), Discrete Sine Transform (**DST**), **Walsh-Hadamard Transform (WHT)**, **Slant Transform**, **Haar Transform** (matrix form).
