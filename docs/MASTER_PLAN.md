@@ -47,7 +47,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 3 — Intensity Transformations & Spatial Filtering
-- **Status:** **Starter Built & Verified** ([src/dip/spatial.py](../src/dip/spatial.py), [tests/test_spatial.py](../tests/test_spatial.py))
+- **Status:** **Complete** ([src/dip/spatial.py](../src/dip/spatial.py), [tests/test_spatial.py](../tests/test_spatial.py), [ch03_spatial_filtering.ipynb](../experiments/ch03_spatial_filtering.ipynb))
 - **Gonzalez 4e Scope (pp. 119–202):**
   - Sec. 3.2: Negative, log, power-law (gamma), piecewise linear contrast stretching, intensity-level & bit-plane slicing.
   - Sec. 3.3: Global histogram equalization, histogram matching (specification), local histogram processing, local mean/variance enhancement.

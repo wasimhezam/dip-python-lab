@@ -31,7 +31,7 @@ dip-python-lab/
 | :---: | :--- | :--- | :--- |
 | 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete |
 | 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
-| 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Starter + Tests Verified |
+| 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Planned |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Planned |
 | 6 | Color Image Processing | `dip.color` | Planned |
@@ -50,6 +50,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 2 — Sampling, Quantization, Interpolation, Affine Mapping & Noise Averaging
 ![Chapter 2 Benchmark](experiments/figures/ch02_sampling_quantization_interpolation.png)
+
+### Chapter 3 — Local Enhancement, Impulse Denoising & Combined Spatial Pipeline
+![Chapter 3 Benchmark](experiments/figures/ch03_spatial_enhancement.png)
 
 ---
 

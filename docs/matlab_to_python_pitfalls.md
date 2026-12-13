@@ -20,7 +20,7 @@ When implementing equations and algorithms from *Digital Image Processing* (Gonz
 
 ## 4. Correlation vs. Convolution and Border Padding Defaults
 - MATLAB `imfilter` defaults to **correlation** with zero-padding (`conv2` flips the kernel by $180^\circ$).
-- `cv2.filter2D` also performs correlation, but defaults to **border replication** (`cv2.BORDER_DEFAULT`), whereas `scipy.signal.convolve2d` performs true convolution with zero-padding and `scipy.ndimage.correlate`/`convolve` default to `mode='reflect'`.
+- `cv2.filter2D` also performs correlation, but defaults to **border replication** (`cv2.BORDER_DEFAULT` / `BORDER_REFLECT_101`), whereas `scipy.signal.convolve2d` performs true convolution with zero-padding. Also note that `np.pad(..., mode="reflect")` (`d c b | a b c d`) matches `scipy.ndimage` `mode="mirror"` (not `scipy.ndimage` `mode="reflect"`, which corresponds to `np.pad(..., mode="symmetric")`), and `np.pad(..., mode="edge")` matches `scipy.ndimage` `mode="nearest"`.
 - **Rule in `dip`:** Explicitly implement both `correlate2d` and `convolve2d` with an explicit `padding` mode (`"zero"`, `"reflect"`, `"replicate"`) and verify exact numerical parity against `scipy` in `tests/`.
 
 ## 5. Uncentered 2-D DFT, Symmetry Residuals, and Antialiased Resizing
