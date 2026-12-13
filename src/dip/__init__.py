@@ -1,6 +1,7 @@
 """Clean-room Python implementations for Master's Digital Image Processing."""
 
 from dip import (
+    classification,
     color,
     compression,
     features,
@@ -15,6 +16,7 @@ from dip import (
 )
 
 __all__ = [
+    "classification",
     "color",
     "compression",
     "features",

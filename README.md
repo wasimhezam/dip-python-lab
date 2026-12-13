@@ -26,7 +26,8 @@ dip-python-lab/
 │   ├── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
 │   ├── morphology.py           # Ch 9: binary/gray morph, Hit-or-Miss, reconstruction, top-hat
 │   ├── segmentation.py         # Ch 10: LoG/Canny, Hough, Otsu, adaptive, region grow, K-means
-│   └── features.py             # Ch 11: Moore boundary, chain/Fourier, Hu, GLCM, PCA, Harris, DoG
+│   ├── features.py             # Ch 11: Moore boundary, chain/Fourier, Hu, GLCM, PCA, Harris, DoG
+│   └── classification.py       # Ch 12: template NCC, Min-Dist, Bayes, NumPy MLP/Conv2D, PyTorch CNN
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -48,7 +49,7 @@ dip-python-lab/
 | 9 | Morphological Image Processing | `dip.morphology` | Complete (4 tests) |
 | 10 | Image Segmentation | `dip.segmentation` | Complete (4 tests) |
 | 11 | Feature Extraction | `dip.features` | Complete (8 tests) |
-| 12 | Image Pattern Classification | `dip.classification` | Planned |
+| 12 | Image Pattern Classification | `dip.classification` | Complete (5 tests) |
 
 See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
 
@@ -87,6 +88,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 11 — Fourier & Hu Invariance, GLCM Texture, PCA Compaction, Harris & SIFT+RANSAC
 ![Chapter 11 Benchmark](experiments/figures/ch11_invariance_and_matching.png)
+
+### Chapter 12 — Bayes Decision Boundaries, Handcrafted Features vs. MLP & PyTorch CNN
+![Chapter 12 Benchmark](experiments/figures/ch12_classical_vs_cnn.png)
 
 ---
 

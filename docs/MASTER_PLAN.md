@@ -225,7 +225,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 12 — Image Pattern Classification
-- **Status:** Planned (`src/dip/classification.py`, `tests/test_classification.py`)
+- **Status:** **Complete** (`src/dip/classification.py`, `tests/test_classification.py`, `experiments/ch12_classification_and_cnn.ipynb`, `experiments/figures/ch12_classical_vs_cnn.png`)
 - **Gonzalez 4e Scope (pp. 903–994):**
   - Sec. 12.1–12.4: Pattern vectors, **minimum-distance classifier**, template correlation matching, **optimum Bayes Gaussian statistical classifier** (linear/quadratic decision boundaries).
   - Sec. 12.5–12.7: Fully connected deep neural networks (scalar + **matrix backpropagation** derivation!), **Deep Convolutional Neural Networks** (convolution & pooling backprop), practical training details.
