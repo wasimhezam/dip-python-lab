@@ -38,7 +38,7 @@ dip-python-lab/
 
 | Chapter | Topic | Module | Status |
 | :---: | :--- | :--- | :--- |
-| 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete |
+| 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete (6 tests) |
 | 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
@@ -50,6 +50,8 @@ dip-python-lab/
 | 10 | Image Segmentation | `dip.segmentation` | Complete (4 tests) |
 | 11 | Feature Extraction | `dip.features` | Complete (8 tests) |
 | 12 | Image Pattern Classification | `dip.classification` | Complete (5 tests) |
+
+**All 12 chapters complete — 73/73 automated `pytest` invariants & library-parity checks passing.**
 
 See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
 
@@ -107,8 +109,9 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 # 3. Register the Jupyter kernel for VS Code / JupyterLab
 python -m ipykernel install --user --name dip --display-name "Python (dip)"
 
-# 4. Verify package, unit tests, and linter
+# 4. Verify package, unit tests, format, and linter
 pytest
+ruff format --check src tests
 ruff check src tests
 ```
 
