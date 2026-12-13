@@ -112,7 +112,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 6 — Color Image Processing
-- **Status:** Planned (`src/dip/color.py`, `tests/test_color.py`)
+- **Status:** **Complete** ([src/dip/color.py](../src/dip/color.py), [tests/test_color.py](../tests/test_color.py), [ch06_color_processing.ipynb](../experiments/ch06_color_processing.ipynb))
 - **Gonzalez 4e Scope (pp. 399–462):**
   - Sec. 6.1–6.3: Color fundamentals (CIE tristimulus, chromaticity), color models (**RGB**, **CMY/CMYK**, **HSI**, **CIE $L^*a^*b^*$**), pseudocolor intensity slicing & gray-to-color mapping.
   - Sec. 6.4–6.8: Full-color transformations, tone/color balance, **histogram equalization in HSI intensity vs. per-channel RGB**, smoothing/sharpening in HSI vs. RGB, Di Zenzo **RGB vector-space color gradient**, color segmentation (Euclidean/Mahalanobis in RGB), noise in color channels.
