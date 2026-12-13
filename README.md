@@ -23,7 +23,8 @@ dip-python-lab/
 │   ├── restoration.py          # Ch 5: noise PDFs, adaptive median, Wiener/CLS, Radon & FBP
 │   ├── color.py                # Ch 6: CMY/CMYK, HSI, CIE Lab, pseudocolor, HSI eq, Di Zenzo edges
 │   ├── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
-│   └── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
+│   ├── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
+│   └── morphology.py           # Ch 9: binary/gray morph, Hit-or-Miss, reconstruction, top-hat
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -42,7 +43,7 @@ dip-python-lab/
 | 6 | Color Image Processing | `dip.color` | Complete (7 tests) |
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` | Complete (4 tests) |
 | 8 | Image Compression and Watermarking | `dip.compression` | Complete (5 tests) |
-| 9 | Morphological Image Processing | `dip.morphology` | Planned |
+| 9 | Morphological Image Processing | `dip.morphology` | Complete (4 tests) |
 | 10 | Image Segmentation | `dip.segmentation` | Planned |
 | 11 | Feature Extraction | `dip.features` | Planned |
 | 12 | Image Pattern Classification | `dip.classification` | Planned |
@@ -75,6 +76,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 8 — Rate-Distortion (DCT, Wavelet, DPCM), Blocking Artifacts & DCT Watermark
 ![Chapter 8 Benchmark](experiments/figures/ch08_rate_distortion_curve.png)
+
+### Chapter 9 — Binary Morphological Reconstruction & Grayscale White Top-Hat Segmentation
+![Chapter 9 Benchmark](experiments/figures/ch09_morphology_pipeline.png)
 
 ---
 

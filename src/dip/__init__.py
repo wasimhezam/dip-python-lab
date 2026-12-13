@@ -1,12 +1,23 @@
 """Clean-room Python implementations for Master's Digital Image Processing."""
 
-from dip import color, compression, frequency, fundamentals, restoration, spatial, transforms, utils
+from dip import (
+    color,
+    compression,
+    frequency,
+    fundamentals,
+    morphology,
+    restoration,
+    spatial,
+    transforms,
+    utils,
+)
 
 __all__ = [
     "color",
     "compression",
     "frequency",
     "fundamentals",
+    "morphology",
     "restoration",
     "spatial",
     "transforms",

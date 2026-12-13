@@ -168,7 +168,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 9 — Morphological Image Processing
-- **Status:** Planned (`src/dip/morphology.py`, `tests/test_morphology.py`)
+- **Status:** **Complete** ([src/dip/morphology.py](../src/dip/morphology.py), [tests/test_morphology.py](../tests/test_morphology.py), [ch09_morphology.ipynb](../experiments/ch09_morphology.ipynb))
 - **Gonzalez 4e Scope (pp. 635–698):**
   - Sec. 9.1–9.4: Structuring elements, set reflection/translation, **binary erosion & dilation**, duality, **opening & closing**, **Hit-or-Miss transform**.
   - Sec. 9.5–9.7: Boundary extraction ($A - (A \ominus B)$), region/hole filling, connected components via iterative dilation, convex hull, thinning/thickening, skeletons, pruning.
