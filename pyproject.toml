@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dip-python-lab"
+version = "0.1.0"
+description = "Clean-room Python implementations, invariant tests, and visual benchmarks for Master's Digital Image Processing."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Wasim Hezam" },
+]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.12",
+    "matplotlib>=3.8",
+    "pillow>=10.0",
+    "imageio>=2.33",
+    "scikit-image>=0.23",
+    "opencv-python>=4.9",
+    "PyWavelets>=1.5",
+    "scikit-learn>=1.4",
+]
+
+[project.optional-dependencies]
+dl = [
+    "torch>=2.2",
+    "torchvision>=0.17",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    "jupyterlab>=4.1",
+    "ipykernel>=6.29",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "NPY"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

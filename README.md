@@ -1,0 +1,73 @@
+# dip-python-lab
+
+Clean-room Python 3.11+ implementations, invariant test suites, and reproducible visual benchmarks for Master's **Digital Image Processing** based on Rafael C. Gonzalez & Richard E. Woods (*Digital Image Processing*, 4th Edition, 2018).
+
+> **Open-Source Design Choice:** Built strictly with open-source Python (`NumPy`, `SciPy`, `scikit-image`, `OpenCV`, `PyWavelets`, `scikit-learn`, `PyTorch`, `Matplotlib`) to avoid proprietary runtime/toolbox licensing lock-in and guarantee full reproducibility.
+
+---
+
+## Repository Architecture
+
+```text
+dip-python-lab/
+├── pyproject.toml              # Package config, dependencies, pytest & ruff settings
+├── environment.yml             # Reproducible conda environment (name: dip)
+├── LICENSE                     # MIT License (code only)
+├── ATTRIBUTION.md              # Scholarly citations & clean-room copyright policy
+├── docs/                       # Roadmap & MATLAB-to-Python translation guardrails
+├── src/dip/                    # From-scratch NumPy/SciPy modules organized by chapter
+│   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
+│   ├── fundamentals.py         # Ch 2: sampling, quantization, interpolation, connectivity, distance
+│   └── spatial.py              # Ch 3: point ops, histogram eq/matching, 2D conv/corr, separable filters
+├── tests/                      # Automated pytest checks (math invariants + library parity)
+└── experiments/                # Reproducible notebooks & failure-mode figure grids
+```
+
+---
+
+## Chapter Progress (Gonzalez & Woods, 4e)
+
+| Chapter | Topic | Module | Status |
+| :---: | :--- | :--- | :--- |
+| 1 | Introduction & Engineering Setup | `dip.utils` | Ready |
+| 2 | Digital Image Fundamentals | `dip.fundamentals` | Starter + Tests Verified |
+| 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Starter + Tests Verified |
+| 4 | Filtering in the Frequency Domain | `dip.frequency` | Planned |
+| 5 | Image Restoration and Reconstruction | `dip.restoration` | Planned |
+| 6 | Color Image Processing | `dip.color` | Planned |
+| 7 | Wavelet and Other Image Transforms | `dip.transforms` | Planned |
+| 8 | Image Compression and Watermarking | `dip.compression` | Planned |
+| 9 | Morphological Image Processing | `dip.morphology` | Planned |
+| 10 | Image Segmentation | `dip.segmentation` | Planned |
+| 11 | Feature Extraction | `dip.features` | Planned |
+| 12 | Image Pattern Classification | `dip.classification` | Planned |
+
+See [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the full module/benchmark breakdown and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
+
+---
+
+## Quickstart (Miniconda + VS Code)
+
+```bash
+# 1. Create and activate the isolated conda environment
+conda env create -f environment.yml
+conda activate dip
+
+# 2. (Optional, for Chapter 12 Deep Learning) Install CPU PyTorch
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# 3. Register the Jupyter kernel for VS Code / JupyterLab
+python -m ipykernel install --user --name dip --display-name "Python (dip)"
+
+# 4. Verify package, unit tests, and linter
+pytest
+ruff check src tests
+```
+
+Open the repository folder directly in VS Code (`code .`). Workspace settings in `.vscode/settings.json` pre-configure the `dip` interpreter, `pytest` test discovery, Jupyter notebooks, and Ruff formatting on save.
+
+---
+
+## Academic Attribution & Copyright Notice
+
+All mathematical frameworks and chapter structure derive from standard academic references cited in [ATTRIBUTION.md](ATTRIBUTION.md) (Gonzalez & Woods 2018; Jain 1989; Sonka, Hlaváč & Boyle 2015; Gonzalez, Woods & Eddins 2020). All Python code is independently written from mathematical principles under the [MIT License](LICENSE). Zero copyrighted textbooks, instructor slides, or proprietary MATLAB code are redistributed in this repository.
