@@ -3,6 +3,7 @@
 from dip import (
     color,
     compression,
+    features,
     frequency,
     fundamentals,
     morphology,
@@ -16,6 +17,7 @@ from dip import (
 __all__ = [
     "color",
     "compression",
+    "features",
     "frequency",
     "fundamentals",
     "morphology",

@@ -206,7 +206,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 11 — Feature Extraction
-- **Status:** Planned (`src/dip/features.py`, `tests/test_features.py`)
+- **Status:** **Complete** (`src/dip/features.py`, `tests/test_features.py`, `experiments/ch11_feature_extraction.ipynb`, `experiments/figures/ch11_invariance_and_matching.png`) (`src/dip/features.py`, `tests/test_features.py`)
 - **Gonzalez 4e Scope (pp. 811–902):**
   - Sec. 11.1–11.3: Boundary tracing, Freeman **chain codes** (first difference for rotation invariance), polygonal approximation, **Fourier descriptors** (translation/scale/rotation normalization).
   - Sec. 11.4–11.5: Region descriptors (area, perimeter, compactness, circularity, eccentricity, Euler number), **GLCM texture descriptors** (contrast, homogeneity, energy, correlation), **Hu's 7 moment invariants**, **PCA** eigen-image projection & reconstruction.

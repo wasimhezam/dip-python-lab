@@ -25,7 +25,8 @@ dip-python-lab/
 │   ├── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
 │   ├── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
 │   ├── morphology.py           # Ch 9: binary/gray morph, Hit-or-Miss, reconstruction, top-hat
-│   └── segmentation.py         # Ch 10: LoG/Canny, Hough, Otsu, adaptive, region grow, K-means
+│   ├── segmentation.py         # Ch 10: LoG/Canny, Hough, Otsu, adaptive, region grow, K-means
+│   └── features.py             # Ch 11: Moore boundary, chain/Fourier, Hu, GLCM, PCA, Harris, DoG
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -46,7 +47,7 @@ dip-python-lab/
 | 8 | Image Compression and Watermarking | `dip.compression` | Complete (5 tests) |
 | 9 | Morphological Image Processing | `dip.morphology` | Complete (4 tests) |
 | 10 | Image Segmentation | `dip.segmentation` | Complete (4 tests) |
-| 11 | Feature Extraction | `dip.features` | Planned |
+| 11 | Feature Extraction | `dip.features` | Complete (8 tests) |
 | 12 | Image Pattern Classification | `dip.classification` | Planned |
 
 See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
@@ -83,6 +84,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 10 — Canny/Hough Lines, Otsu Shading Failure, Marker Watershed & SLIC/Chan-Vese
 ![Chapter 10 Benchmark](experiments/figures/ch10_segmentation_failures.png)
+
+### Chapter 11 — Fourier & Hu Invariance, GLCM Texture, PCA Compaction, Harris & SIFT+RANSAC
+![Chapter 11 Benchmark](experiments/figures/ch11_invariance_and_matching.png)
 
 ---
 
