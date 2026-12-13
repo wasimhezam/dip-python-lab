@@ -2,18 +2,23 @@
 
 import cv2
 import numpy as np
+import pytest
 from scipy import ndimage
 from skimage import data, measure, transform
 
 from dip.fundamentals import (
+    affine_transform,
+    average_images,
     connected_components,
     distance_map,
     downsample,
     quantize,
+    resize_bicubic,
     resize_bilinear,
     resize_nearest,
+    rotation_matrix,
 )
-from dip.utils import make_binary_shapes, make_zone_plate, to_float64
+from dip.utils import make_binary_shapes, make_step_edge, make_zone_plate, mse, psnr, to_float64
 
 
 def test_quantize_levels_and_bounds() -> None:
@@ -51,6 +56,67 @@ def test_resize_nearest_and_bilinear_match_reference_libraries() -> None:
     our_rgb = resize_bilinear(rgb, (64, 80))
     sk_rgb = transform.resize(rgb, (64, 80, 3), order=1, mode="edge", anti_aliasing=False)
     assert np.allclose(our_rgb, sk_rgb, atol=1e-12)
+
+
+def test_resize_bicubic_invariants_and_smooth_reconstruction() -> None:
+    const_gray = np.full((24, 30), 0.42, dtype=np.float64)
+    assert np.allclose(resize_bicubic(const_gray, (40, 50)), 0.42, atol=1e-12)
+
+    rgb = to_float64(data.astronaut()[:64, :64])
+    out_rgb = resize_bicubic(rgb, (96, 96), clip=True)
+    assert out_rgb.shape == (96, 96, 3)
+    assert 0.0 <= out_rgb.min() and out_rgb.max() <= 1.0
+
+    # Smooth-image upsampling after downsampling outperforms nearest-neighbor
+    cam = to_float64(data.camera()[:256, :256])
+    small = downsample(cam, 2)
+    up_near = resize_nearest(small, cam.shape)
+    up_bicubic = resize_bicubic(small, cam.shape, clip=True)
+    assert psnr(cam, up_bicubic) > psnr(cam, up_near)
+
+
+def test_affine_transform_inverse_mapping_and_scipy_parity() -> None:
+    gray = to_float64(data.camera()[:128, :128])
+    assert np.allclose(affine_transform(gray, np.eye(3)), gray, atol=1e-12)
+
+    rot = rotation_matrix(25.0, center=(64.0, 64.0))
+    trans = np.array([[1.0, 0.0, 4.5], [0.0, 1.0, -3.25], [0.0, 0.0, 1.0]])
+    mat = trans @ rot
+    inv_mat = np.linalg.inv(mat)
+
+    our_warp = affine_transform(gray, mat, fill_value=0.0)
+    scipy_warp = ndimage.affine_transform(
+        gray, inv_mat[:2, :2], offset=inv_mat[:2, 2], order=1, mode="constant", cval=0.0
+    )
+    # Interior pixels match scipy.ndimage.affine_transform(order=1) exactly
+    assert np.allclose(our_warp[25:-25, 25:-25], scipy_warp[25:-25, 25:-25], atol=1e-12)
+
+    # Rotating a solid bright square produces zero interior holes (inverse mapping guarantee)
+    solid = np.ones((64, 64), dtype=np.float64)
+    rotated_solid = affine_transform(solid, rotation_matrix(37.0, center=(32.0, 32.0)))
+    assert np.allclose(rotated_solid[24:40, 24:40], 1.0, atol=1e-12)
+
+    with pytest.raises(ValueError, match="invertible"):
+        affine_transform(gray, np.zeros((3, 3)))
+
+
+def test_average_images_reduces_noise_variance_by_factor_k() -> None:
+    clean = make_step_edge(128, low=0.25, high=0.75)
+    rng = np.random.default_rng(123)
+    sigma = 0.1
+    k = 16
+    noisy_frames = [clean + rng.normal(0.0, sigma, size=clean.shape) for _ in range(k)]
+
+    avg = average_images(noisy_frames)
+    single_mse = mse(clean, noisy_frames[0])
+    avg_mse = mse(clean, avg)
+    assert avg_mse < single_mse / 10.0
+    assert abs(avg_mse - (sigma**2) / k) < 2e-4
+
+    with pytest.raises(ValueError, match="at least one frame"):
+        average_images([])
+    with pytest.raises(ValueError, match="share shape"):
+        average_images([np.zeros((8, 8)), np.zeros((8, 9))])
 
 
 def test_connected_components_4_vs_8_matches_skimage() -> None:

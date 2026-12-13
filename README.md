@@ -30,7 +30,7 @@ dip-python-lab/
 | Chapter | Topic | Module | Status |
 | :---: | :--- | :--- | :--- |
 | 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete |
-| 2 | Digital Image Fundamentals | `dip.fundamentals` | Starter + Tests Verified |
+| 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Starter + Tests Verified |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Planned |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Planned |
@@ -43,6 +43,13 @@ dip-python-lab/
 | 12 | Image Pattern Classification | `dip.classification` | Planned |
 
 See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
+
+---
+
+## Visual Benchmarks
+
+### Chapter 2 — Sampling, Quantization, Interpolation, Affine Mapping & Noise Averaging
+![Chapter 2 Benchmark](experiments/figures/ch02_sampling_quantization_interpolation.png)
 
 ---
 

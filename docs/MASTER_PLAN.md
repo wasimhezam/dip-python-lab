@@ -28,7 +28,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 2 — Digital Image Fundamentals
-- **Status:** **Starter Built & Verified** ([src/dip/fundamentals.py](../src/dip/fundamentals.py), [tests/test_fundamentals.py](../tests/test_fundamentals.py))
+- **Status:** **Complete** ([src/dip/fundamentals.py](../src/dip/fundamentals.py), [tests/test_fundamentals.py](../tests/test_fundamentals.py), [ch02_fundamentals.ipynb](../experiments/ch02_fundamentals.ipynb))
 - **Gonzalez 4e Scope (pp. 47–118):**
   - Sec. 2.1–2.3: Visual perception (Weber ratio, Mach bands, simultaneous contrast), EM spectrum, sensing & acquisition.
   - Sec. 2.4: Uniform sampling & quantization, spatial/intensity resolution, nearest/bilinear/bicubic interpolation.
