@@ -149,7 +149,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 8 — Image Compression and Watermarking
-- **Status:** Planned (`src/dip/compression.py`, `tests/test_compression.py`)
+- **Status:** **Complete** ([src/dip/compression.py](../src/dip/compression.py), [tests/test_compression.py](../tests/test_compression.py), [ch08_compression_and_watermarking.ipynb](../experiments/ch08_compression_and_watermarking.ipynb))
 - **Gonzalez 4e Scope (pp. 539–634):**
   - Sec. 8.1: Coding, spatial/temporal, and psychovisual redundancy; Shannon entropy $H = -\sum p_k \log_2 p_k$; fidelity criteria.
   - Sec. 8.2–8.8: **Huffman coding**, Golomb coding, **Arithmetic coding** (concept/prototype), LZW, **Run-Length Encoding (RLE)**, bit-plane coding.

@@ -22,7 +22,8 @@ dip-python-lab/
 │   ├── frequency.py            # Ch 4: 2D DFT, 2Mx2N padding, LP/HP, Laplacian, homomorphic, notch, FFT
 │   ├── restoration.py          # Ch 5: noise PDFs, adaptive median, Wiener/CLS, Radon & FBP
 │   ├── color.py                # Ch 6: CMY/CMYK, HSI, CIE Lab, pseudocolor, HSI eq, Di Zenzo edges
-│   └── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
+│   ├── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
+│   └── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -40,7 +41,7 @@ dip-python-lab/
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Complete (4 tests) |
 | 6 | Color Image Processing | `dip.color` | Complete (7 tests) |
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` | Complete (4 tests) |
-| 8 | Image Compression and Watermarking | `dip.compression` | Planned |
+| 8 | Image Compression and Watermarking | `dip.compression` | Complete (5 tests) |
 | 9 | Morphological Image Processing | `dip.morphology` | Planned |
 | 10 | Image Segmentation | `dip.segmentation` | Planned |
 | 11 | Feature Extraction | `dip.features` | Planned |
@@ -71,6 +72,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 7 — Orthogonal 8x8 Transform Bases, KLT Energy Compaction & 2-D Haar FWT
 ![Chapter 7 Benchmark](experiments/figures/ch07_basis_and_compaction.png)
+
+### Chapter 8 — Rate-Distortion (DCT, Wavelet, DPCM), Blocking Artifacts & DCT Watermark
+![Chapter 8 Benchmark](experiments/figures/ch08_rate_distortion_curve.png)
 
 ---
 
