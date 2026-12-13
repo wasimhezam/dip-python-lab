@@ -2,7 +2,7 @@
 
 | Ch. | Topic | Core From-Scratch Modules (`src/dip/`) | Reference Benchmark | Companion Reference |
 | :-: | :--- | :--- | :--- | :--- |
-| **1** | Introduction | Repo scaffolding, I/O & dtype contracts | — | — |
+| **1** | Introduction | Repo scaffolding, I/O & dtype contracts ([Ch. 1 overview](ch01_system_overview.md)) | — | — |
 | **2** | Digital Image Fundamentals | Sampling/quantization, nearest/bilinear resize, 4/8 connected components, $D_4/D_8/D_e$ distances | `skimage.transform`, `skimage.measure`, `scipy.ndimage` | Jain Ch. 4 |
 | **3** | Intensity & Spatial Filtering | Point transforms, global/local histogram eq. & matching, 2D correlate/convolve, SVD rank-1 separable filtering, Gaussian/Laplacian/Sobel | `scipy.ndimage`, `scipy.signal`, `skimage.exposure`, `cv2` | DIPUM Ch. 3 |
 | **4** | Frequency Domain Filtering | $2M\times 2N$ padding, centered 2D DFT pipeline, Ideal/Butterworth/Gaussian LP & HP, freq. Laplacian, homomorphic & notch filters | `numpy.fft`, `scipy.fft` | Jain Ch. 2 & 5 |

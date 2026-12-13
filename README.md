@@ -29,7 +29,7 @@ dip-python-lab/
 
 | Chapter | Topic | Module | Status |
 | :---: | :--- | :--- | :--- |
-| 1 | Introduction & Engineering Setup | `dip.utils` | Ready |
+| 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete |
 | 2 | Digital Image Fundamentals | `dip.fundamentals` | Starter + Tests Verified |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Starter + Tests Verified |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Planned |
@@ -42,7 +42,7 @@ dip-python-lab/
 | 11 | Feature Extraction | `dip.features` | Planned |
 | 12 | Image Pattern Classification | `dip.classification` | Planned |
 
-See [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the full module/benchmark breakdown and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
+See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
 
 ---
 
