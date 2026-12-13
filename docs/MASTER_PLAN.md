@@ -187,7 +187,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 10 — Image Segmentation
-- **Status:** Planned (`src/dip/segmentation.py`, `tests/test_segmentation.py`)
+- **Status:** **Complete** ([src/dip/segmentation.py](../src/dip/segmentation.py), [tests/test_segmentation.py](../tests/test_segmentation.py), [ch10_segmentation.ipynb](../experiments/ch10_segmentation.ipynb))
 - **Gonzalez 4e Scope (pp. 699–810):**
   - Sec. 10.1–10.2: Point/line/edge detection, **Marr-Hildreth (LoG zero-crossings)**, **Canny edge detector** (Gaussian smooth $\rightarrow$ gradient magnitude/angle $\rightarrow$ non-maximum suppression $\rightarrow$ double threshold & hysteresis linking), **Hough transform** (parameter-space line detection).
   - Sec. 10.3: Basic global thresholding, **Otsu's optimum global thresholding** (maximizing between-class variance $\sigma_B^2$), variable/local & moving-average thresholding.

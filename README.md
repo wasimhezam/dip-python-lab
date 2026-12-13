@@ -24,7 +24,8 @@ dip-python-lab/
 │   ├── color.py                # Ch 6: CMY/CMYK, HSI, CIE Lab, pseudocolor, HSI eq, Di Zenzo edges
 │   ├── transforms.py           # Ch 7: DCT/DST/WHT/Haar/Slant, KLT PCA, 2D Haar FWT pyramid
 │   ├── compression.py          # Ch 8: entropy, Huffman, RLE/LZW, DPCM, JPEG-like DCT, watermark
-│   └── morphology.py           # Ch 9: binary/gray morph, Hit-or-Miss, reconstruction, top-hat
+│   ├── morphology.py           # Ch 9: binary/gray morph, Hit-or-Miss, reconstruction, top-hat
+│   └── segmentation.py         # Ch 10: LoG/Canny, Hough, Otsu, adaptive, region grow, K-means
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -44,7 +45,7 @@ dip-python-lab/
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` | Complete (4 tests) |
 | 8 | Image Compression and Watermarking | `dip.compression` | Complete (5 tests) |
 | 9 | Morphological Image Processing | `dip.morphology` | Complete (4 tests) |
-| 10 | Image Segmentation | `dip.segmentation` | Planned |
+| 10 | Image Segmentation | `dip.segmentation` | Complete (4 tests) |
 | 11 | Feature Extraction | `dip.features` | Planned |
 | 12 | Image Pattern Classification | `dip.classification` | Planned |
 
@@ -79,6 +80,9 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 9 — Binary Morphological Reconstruction & Grayscale White Top-Hat Segmentation
 ![Chapter 9 Benchmark](experiments/figures/ch09_morphology_pipeline.png)
+
+### Chapter 10 — Canny/Hough Lines, Otsu Shading Failure, Marker Watershed & SLIC/Chan-Vese
+![Chapter 10 Benchmark](experiments/figures/ch10_segmentation_failures.png)
 
 ---
 
