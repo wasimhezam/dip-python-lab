@@ -68,7 +68,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 4 — Filtering in the Frequency Domain
-- **Status:** Planned (`src/dip/frequency.py`, `tests/test_frequency.py`)
+- **Status:** **Complete** ([src/dip/frequency.py](../src/dip/frequency.py), [tests/test_frequency.py](../tests/test_frequency.py), [ch04_frequency_filtering.ipynb](../experiments/ch04_frequency_filtering.ipynb))
 - **Gonzalez 4e Scope (pp. 203–316):**
   - Sec. 4.1–4.6: Sampling & continuous/discrete Fourier transforms, 2-D DFT & IDFT, properties (periodicity, conjugate symmetry, centering $(-1)^{x+y}$, convolution theorem, Parseval energy).
   - Sec. 4.7: Zero-padding to $P \ge A + C - 1, Q \ge B + D - 1$ (typical $2M \times 2N$), wraparound error elimination, spatial-vs-frequency kernel conversion (`freqz2`-style centering).
