@@ -19,7 +19,8 @@ dip-python-lab/
 │   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
 │   ├── fundamentals.py         # Ch 2: sampling, quantization, interpolation, connectivity, distance
 │   ├── spatial.py              # Ch 3: point ops, histogram eq/matching, 2D conv/corr, separable filters
-│   └── frequency.py            # Ch 4: 2D DFT, 2Mx2N padding, LP/HP, Laplacian, homomorphic, notch, FFT
+│   ├── frequency.py            # Ch 4: 2D DFT, 2Mx2N padding, LP/HP, Laplacian, homomorphic, notch, FFT
+│   └── restoration.py          # Ch 5: noise PDFs, adaptive median, Wiener/CLS, Radon & FBP
 ├── tests/                      # Automated pytest checks (math invariants + library parity)
 └── experiments/                # Reproducible notebooks & failure-mode figure grids
 ```
@@ -34,7 +35,7 @@ dip-python-lab/
 | 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
-| 5 | Image Restoration and Reconstruction | `dip.restoration` | Planned |
+| 5 | Image Restoration and Reconstruction | `dip.restoration` | Complete (4 tests) |
 | 6 | Color Image Processing | `dip.color` | Planned |
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` | Planned |
 | 8 | Image Compression and Watermarking | `dip.compression` | Planned |
@@ -57,6 +58,11 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 
 ### Chapter 4 — Wraparound, Gibbs Ringing, Notch Rejection & Homomorphic Filtering
 ![Chapter 4 Benchmark](experiments/figures/ch04_wraparound_and_ringing.png)
+
+### Chapter 5 — Motion Deblurring (Wiener vs. CLS) & Parallel-Beam Radon FBP
+![Chapter 5 Deblurring Benchmark](experiments/figures/ch05_deblurring_benchmark.png)
+
+![Chapter 5 Radon FBP](experiments/figures/ch05_radon_fbp.png)
 
 ---
 

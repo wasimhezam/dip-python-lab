@@ -89,7 +89,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
 ---
 
 ### Chapter 5 — Image Restoration and Reconstruction
-- **Status:** Planned (`src/dip/restoration.py`, `tests/test_restoration.py`)
+- **Status:** **Complete** ([src/dip/restoration.py](../src/dip/restoration.py), [tests/test_restoration.py](../tests/test_restoration.py), [ch05_restoration.ipynb](../experiments/ch05_restoration.ipynb))
 - **Gonzalez 4e Scope (pp. 317–398):**
   - Sec. 5.1–5.2: Degradation model $g = H f + \eta$; noise PDFs (Gaussian, Rayleigh, Erlang/Gamma, Exponential, Uniform, Impulse/salt-and-pepper).
   - Sec. 5.3: Spatial noise restoration (arithmetic, geometric, harmonic, contraharmonic mean; median, max, min, midpoint, alpha-trimmed mean; adaptive local noise reduction & adaptive median).
