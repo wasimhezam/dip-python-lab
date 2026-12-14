@@ -1,0 +1,184 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 9: Morphological Image Processing}
+
+\begin{document}
+
+\dipbanner{Chapter 9: Morphological Image Processing}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 9.1--9.8 \textbar{} Companion Ref: Sonka Ch.\ 13 (Morphology / Skeletons) \textbar{} Module: \texttt{src/dip/morphology.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Mathematical morphology shifts image analysis from linear spectral filtering to set-theoretic and complete-lattice geometry. Probing binary masks and grayscale reliefs with known structuring elements ($B$, such as squares, crosses, disks, or diamonds) extracts boundaries, decomposes exact reconstructible skeletons, fills enclosed background holes via geodesic reconstruction, strips border-touching clutter, and equalizes severely shaded backgrounds via white and black top-hat transforms.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Formulate binary and flat grayscale erosion ($\min$), dilation ($\max$ over reflected $\hat{B}$), opening, and closing alongside their duality, anti-extensivity, extensivity, and idempotence laws.
+  \item Apply the Hit-or-Miss shape template transform ($B_1, B_2$ or ternary $\{1, 0, -1\}$), binary boundary extraction $\beta(A) = A - (A \ominus B)$, and Lantuejoul skeleton decomposition/exact reconstruction.
+  \item Distinguish \code{cross_se(3)} vs.\ \code{square_se(3)} geodesic reconstruction connectivity for \code{fill_holes} and \code{clear_border}.
+  \item Use flat grayscale morphological gradient $(f \oplus b) - (f \ominus b)$, white top-hat $f - (f \circ b)$, and black top-hat $(f \bullet b) - f$ to suppress uneven lighting gradients before Ch.~10 thresholding.
+  \item Verify all 24 exports in \code{dip.morphology} against \code{tests/test_morphology.py} (\code{skimage.morphology} \& \code{SciPy} parity).
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 9.1--9.8 \& Sonka Ch.\ 13)}
+
+\subsection{Set Reflection, Erosion, Dilation, Opening \& Closing (Sec.\ 9.1--9.3)}
+
+Let structuring element $B$ have reflection $\hat{B} = \{-b : b \in B\}$ and translation $(B)_z = \{c + z : c \in B\}$.
+
+\begin{formulabox}[Binary \& Flat Grayscale Lattice Definitions \& Algebraic Laws]
+\[
+  A \ominus B = \{z : (B)_z \subseteq A\}, \qquad
+  A \oplus B = \{z : (\hat{B})_z \cap A \ne \emptyset\}, \qquad
+  A \circ B = (A \ominus B) \oplus B, \qquad
+  A \bullet B = (A \oplus B) \ominus B.
+\]
+\textbf{Grayscale generalization:} Replace $\subseteq / \cap$ with $\min_{(s,t)\in B} f(x+s, y+t)$ (erosion) and $\max_{(s,t)\in \hat{B}} f(x-s, y-t)$ (dilation). All operators satisfy four algebraic laws (checked on interior masks without boundary clipping):
+\begin{enumerate}
+  \item \textbf{Duality:} $(A \oplus B)^c = A^c \ominus \hat{B}$ \quad and \quad $(A \bullet B)^c = A^c \circ \hat{B}$.
+  \item \textbf{Inclusion Ordering:} Opening is \emph{anti-extensive} ($A \circ B \subseteq A$), whereas closing is \emph{extensive} ($A \subseteq A \bullet B$).
+  \item \textbf{Idempotence:} Repeating opening or closing changes nothing: $(A \circ B) \circ B = A \circ B$ and $(A \bullet B) \bullet B = A \bullet B$.
+  \item \textbf{Companion Depth (Sonka Ch.\ 13):} Morphology rests on translation invariance, scale compatibility, local knowledge, and upper semi-continuity; iterated openings yield \emph{granulometry} size spectra.
+\end{enumerate}
+\end{formulabox}
+
+\subsection{Hit-or-Miss, Boundary Extraction \& Lantuejoul Skeleton (Sec.\ 9.4--9.5)}
+
+\begin{formulabox}[Pattern Matching, Inner Perimeter \& Exact Skeleton Recovery]
+\textbf{1. Hit-or-Miss Transform (Eq.\ 9-9):} Matches foreground template $B_1$ AND background complement $B_2$ simultaneously:
+\[
+  A \circledast (B_1, B_2) = (A \ominus B_1) \cap (A^c \ominus B_2) \qquad (\text{ternary mask: } 1=\text{FG}, \; 0=\text{BG}, \; -1=\text{don't care}).
+\]
+\textbf{2. Binary Boundary (Eq.\ 9-10):} $\beta(A) = A - (A \ominus B)$ yields a crisp 1-pixel inner edge under \code{square_se(3)}. \\[2pt]
+\textbf{3. Lantuejoul Morphological Skeleton (Eqs.\ 9-19..9-20):} Defining $k$-fold erosion $A \ominus k B$:
+\[
+  S_k(A) = (A \ominus k B) - \bigl[(A \ominus k B) \circ B\bigr], \qquad
+  S(A) = \bigcup_{k=0}^K S_k(A), \qquad
+  A = \bigcup_{k=0}^K \bigl(S_k(A) \oplus k B\bigr).
+\]
+Notice $S(A)$ stores minimal maximal-ball centers while keeping $\{S_k(A)\}_{k=0}^K$ guarantees bit-exact reconstruction of $A$!
+\end{formulabox}
+
+\subsection{Geodesic Reconstruction, Hole Filling \& Clear Border (Sec.\ 9.6)}
+
+Standard dilation grows unconstrained across whole images; \emph{geodesic reconstruction} propagates a seed \emph{marker} $F$ step by step while clamping strictly inside a \emph{mask} $G$:
+\[
+  D_G^{(1)}(F) = (F \oplus B) \cap G \;\; (\text{or } \min(F \oplus B, G)), \qquad
+  E_G^{(1)}(F) = (F \ominus B) \cup G \;\; (\text{or } \max(F \ominus B, G)).
+\]
+Iterating until $F^{(k+1)} = F^{(k)}$ yields reconstruction by dilation $R_G^D(F)$ or erosion $R_G^E(F)$, enabling two exact global utilities:
+\begin{itemize}
+  \item \textbf{Automatic Hole Filling (\code{fill_holes}):} Seed border frame pixels of complement $A^c$, flood background interior via $R_{A^c}^D(\text{seed})$ using \textbf{4-connected \code{cross_se(3)}}, and invert back: enclosed cavities (unreachable from edges) are filled identically to \code{scipy.ndimage.binary_fill_holes}.
+  \item \textbf{Clear Border Components (\code{clear_border}):} Seed foreground pixels touching the frame edges, run $R_A^D(\text{seed})$ using 8-connected \code{square_se(3)} to capture whole border objects, and subtract $A \setminus R_A^D(\text{seed})$ (matching \code{skimage.segmentation.clear_border}).
+\end{itemize}
+
+\subsection{Grayscale Gradient \& White / Black Top-Hat Transforms (Sec.\ 9.8)}
+
+\begin{formulabox}[Grayscale Feature \& Illumination Separation]
+\begin{align*}
+  \text{Beucher Gradient (Eq.\ 9-36):} \quad & g(f) = (f \oplus b) - (f \ominus b) \ge 0 \\
+  \text{White Top-Hat (Eq.\ 9-37):} \quad & T_w(f) = f - (f \circ b) \ge 0 \quad (\text{isolates bright peaks smaller than } b) \\
+  \text{Black Top-Hat (Eq.\ 9-38):} \quad & B_h(f) = (f \bullet b) - f \ge 0 \quad (\text{isolates dark valleys smaller than } b)
+\end{align*}
+When bright objects sit atop a severe smooth illumination ramp, grayscale opening $f \circ b$ (with disk $b$ wider than objects) estimates the smooth shading floor; subtracting it via \code{white_top_hat} yields a flat zero-floor image ready for clean global thresholding!
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 9 Binary Cleanup \& Grayscale Top-Hat (\texttt{ch09\_morphology\_pipeline.png})]
+Generated by \code{experiments/ch09_morphology_pipeline.ipynb}: demonstrates noisy binary mask cleanup (opening/closing, hole fill, border clearing) alongside white top-hat illumination leveling on uneven \code{coins} imagery.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch09_morphology_pipeline.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Library Subtlety}
+
+\begin{pitfallbox}[Four Critical Chapter 9 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Asymmetric SE Reflection in \code{skimage.morphology.dilation}:} Gonzalez \& Woods Eq.~9-2 reflects $B \to \hat{B}$ inside dilation so complement duality $(A \oplus B)^c = A^c \ominus \hat{B}$ and closing complement duality hold cleanly! In contrast, \code{skimage.morphology.dilation(raw, se)} does not mirror \code{se}, so \code{binary_dilate(raw, se)} matches \code{sk_morph.dilation(raw, se[::-1, ::-1])} on asymmetric kernels while symmetric SEs (\code{square}, \code{cross}, \code{disk}) match directly.
+  \item \textbf{Why \code{fill_holes} Must Use \code{cross_se(3)} (4-Conn.) Instead of \code{square_se(3)}:} Digital 8-connected foreground perimeters enclose holes tightly under 4-connectivity; flooding the background with an 8-connected \code{square_se(3)} leaks diagonally right through valid boundary corners, failing to fill holes!
+  \item \textbf{Finite-Frame Hit-or-Miss Complement Boundary:} Outside image borders under \code{border="zero"}, pixels belong to background $A^c$. Passing \code{zero_fill=1.0} when eroding complement \code{~arr} ensures isolated corner pixels near borders still match zero-padded templates cleanly.
+  \item \textbf{Grayscale Geodesic Inf/Sup Padding Sentinels:} Single-step and iterative geodesic operations fill exterior paddings with $-\infty$ under dilation and $+\infty$ under erosion so frame borders never inject spurious zero extrema inside reconstructions.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/morphology.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function / Alias} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{square_se(size=3)}, \code{cross_se(size=3)}, \code{disk_se(radius=2)}, \code{diamond_se(radius=1)} & Boolean structuring element constructors (odd size / non-negative radius; parity with \code{sk_morph.disk}/\code{diamond}). \\
+\code{binary_erode}, \code{binary_dilate}, \code{binary_open}, \code{binary_close} & Exact Boolean operators (\code{border in \{"symmetric", "zero", "replicate"\}}) with reflected $\hat{B}$ in dilation. \\
+\code{grayscale_erode}, \code{grayscale_dilate}, \code{grayscale_open}, \code{grayscale_close} & Flat SE min/max morphology returning \code{float64} arrays. \\
+\code{morphological_gradient}, \code{white_top_hat} (\code{top_hat}), \code{black_top_hat} (\code{bottom_hat}) & $(f\oplus b)-(f\ominus b)$, $f-(f\circ b)$, and $(f\bullet b)-f$. \\
+\code{hit_or_miss(img, b1, b2=None, *, border="zero")} & Binary Hit-or-Miss accepting explicit \code{(b1, b2)} pair or ternary $\{1, 0, -1\}$ mask. \\
+\code{extract_boundary}, \code{morphological_skeleton}, \code{reconstruct_from_skeleton} & Binary inner border $A-(A\ominus B)$ and Lantuejoul skeleton + subset exact union recovery. \\
+\code{geodesic_dilate}, \code{geodesic_erode}, \code{morphological_reconstruction} & Masked single-step \& idempotent iterated reconstruction (\code{dilation} / \code{erosion}) for boolean \& float inputs. \\
+\code{fill_holes(img, *, se=None)}, \code{clear_border(img, *, se=None)} & Geodesic hole filling (\code{cross_se} default) and border object removal (\code{square_se} default). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 9 hole filling, skeleton exact recovery, and top-hat background subtraction.}]
+import numpy as np
+from skimage import data
+from dip.morphology import (
+    clear_border, cross_se, disk_se, fill_holes, morphological_skeleton,
+    reconstruct_from_skeleton, square_se, white_top_hat,
+)
+from dip.utils import to_float64
+
+# 1. Clean enclosed hole & edge component while recovering skeleton losslessly
+mask = np.zeros((24, 24), dtype=bool)
+mask[0:6, 2:6] = True                  # border object
+mask[10:20, 10:20] = True; mask[13:17, 13:17] = False
+clean = clear_border(fill_holes(mask)) # fills interior cavity & drops top border object
+
+skel, subsets = morphological_skeleton(clean, square_se(3))
+assert np.array_equal(reconstruct_from_skeleton(subsets, square_se(3)), clean)
+
+# 2. Correct uneven background illumination before segmentation
+coins = to_float64(data.coins()[:128, :128])
+leveled = white_top_hat(coins, se=disk_se(4))
+assert float(leveled.min()) >= -1e-12
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_morphology.py})}
+
+\begin{verifybox}[Chapter 9 Automated Unit Test Suite (4/4 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_binary_morphology_algebraic_laws_duality_and_skimage_parity}: Verifies disk/diamond SE parity, global erosion/dilation/opening/closing duality and asymmetric reflection parity vs.\ \code{skimage.morphology}, plus opening anti-extensivity, closing extensivity, and idempotence.
+  \item \code{test_hit_or_miss_boundary_and_lantuejoul_skeleton}: Checks isolated-pixel Hit-or-Miss ternary lookup, 28-pixel 1-wide rectangle border extraction, and exact Lantuejoul skeleton subset reconstruction.
+  \item \code{test_geodesic_reconstruction_hole_fill_and_clear_border_parity}: Verifies exact binary match against \code{ndimage.binary_fill_holes} and \code{skimage.segmentation.clear_border}, single-step geodesic bounds ($\le \text{mask}$ / $\ge \text{mask}$), and \code{1e-12} grayscale reconstruction parity vs.\ \code{sk_morph.reconstruction}.
+  \item \code{test_grayscale_morphology_top_hat_and_skimage_parity}: Verifies \code{1e-12} parity on \code{coins} with \code{disk_se(4)} against \code{skimage.morphology} for erosion, dilation, opening, closing, white/black top-hat, and nonnegativity of morphological gradient.
+\end{enumerate}
+Command: \code{pytest tests/test_morphology.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Dilation Reflection Reasoning:} Why does Gonzalez \& Woods Eq.~9-2 reflect structuring element $B \to \hat{B}$ inside dilation while erosion leaves $B$ unreflected?
+  \\ \emph{Answer:} Reflecting $B$ in dilation aligns set translation directions with erosion on the complement, preserving De Morgan duality $(A \oplus B)^c = A^c \ominus \hat{B}$ and $(A \bullet B)^c = A^c \circ \hat{B}$ strictly for arbitrary non-symmetric structuring elements.
+
+  \item \textbf{Why White Top-Hat Removes Shading:} Suppose small bright cells ($r \approx 5$ px) sit on a huge slow illumination ramp spanning $100$ px across the image. How does choosing \code{disk_se(8)} in \code{white_top_hat} isolate the cells cleanly?
+  \\ \emph{Answer:} \code{grayscale_open} with radius~8 erases every bright cell narrower than diameter~17 while preserving the broad illumination ramp intact; subtracting $f - (f \circ b)$ cancels the ramp to near zero and leaves strictly positive cell peaks!
+
+  \item \textbf{4-Conn.\ Choice in Hole Filling:} What breaks if you pass \code{se=square_se(3)} to \code{fill_holes} on a mask containing a hollow circle drawn with 8-connected thin edges?
+  \\ \emph{Answer:} A thin 8-connected foreground boundary has diagonal touching pixels that leave 4-neighbor diagonal cracks; \code{square_se(3)} background flooding steps straight through those diagonal corners from the image border into the hole center, failing to fill it!
+
+  \item \textbf{Geodesic vs.\ Morphological Opening Reconstruction:} Why is opening followed by reconstruction ($R_A^D(A \ominus B)$) better at keeping long thin shapes than classic opening ($A \circ B$)?
+  \\ \emph{Answer:} Classic opening rounds corners and shortens every branch overlapping $B$, whereas reconstruction grows back \emph{exact} full undistorted shapes of every object surviving initial marker erosion.
+
+  \item \textbf{Skeleton Invertibility:} Why can \code{morphological_skeleton} alone (\code{skel} boolean mask) \emph{not} recover original set $A$, whereas returning the sequence \code{subsets} allows bit-exact reconstruction?
+  \\ \emph{Answer:} Each skeleton pixel lacks the erosion radius index $k$ specifying which dilated disk/square size $(k B)$ restores original boundary thickness; keeping per-step \code{subsets} preserves scale $k$ for exact $\bigcup_k S_k \oplus k B$ recovery.
+\end{enumerate}
+
+\end{document}

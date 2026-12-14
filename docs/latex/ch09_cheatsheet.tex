@@ -1,0 +1,74 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 9 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 9 Cheat Sheet: Morphological Image Processing}{Gonzalez \& Woods (4e), Sec.\ 9.1--9.8 \textbar{} \texttt{dip.morphology}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Lattice Operators \& Algebraic Laws}
+\begin{formulabox}[Erosion, Dilation, Opening \& Closing]
+$A \ominus B = \{z : (B)_z \subseteq A\}$, \quad $A \oplus B = \{z : (\hat{B})_z \cap A \ne \emptyset\}$. \\
+$A \circ B = (A \ominus B) \oplus B$ (anti-extensive: $A \circ B \subseteq A$). \\
+$A \bullet B = (A \oplus B) \ominus B$ (extensive: $A \subseteq A \bullet B$). \\
+\textbf{Duality:} $(A \oplus B)^c = A^c \ominus \hat{B}$, \;\; $(A \bullet B)^c = A^c \circ \hat{B}$. \\
+\textbf{Idempotence:} $(A \circ B)\circ B = A \circ B$, \;\; $(A \bullet B)\bullet B = A \bullet B$.
+\end{formulabox}
+Grayscale replaces set inclusion/intersection with flat window $\min$ (erosion) and $\max$ over $\hat{B}$ (dilation).
+
+\section*{2. Hit-or-Miss, Boundary \& Skeleton}
+\begin{itemize}
+  \item \textbf{Hit-or-Miss:} $(A \ominus B_1) \cap (A^c \ominus B_2)$ (ternary: $1=$FG, $0=$BG, $-1=$ignore; exterior padded as BG).
+  \item \textbf{Inner Boundary:} $\beta(A) = A - (A \ominus B)$.
+  \item \textbf{Lantuejoul Skeleton:} $S_k(A) = (A \ominus k B) - (A \ominus k B) \circ B$, \; $A = \bigcup_k (S_k(A) \oplus k B)$.
+\end{itemize}
+
+\columnbreak
+
+\section*{3. Geodesic Reconstruction}
+\begin{theorybox}[Masked Growth, Holes \& Clear Border]
+Single steps: $D_G^{(1)}(F) = \min(F\oplus B, G)$, \; $E_G^{(1)}(F) = \max(F\ominus B, G)$; iterate until $F^{(k+1)} = F^{(k)}$. \\
+\textbf{Hole Fill (\code{fill_holes}):} flood complement $A^c$ from frame borders using \textbf{4-conn.\ \code{cross_se(3)}} (prevents diagonal leak!) and invert. \\
+\textbf{Clear Border (\code{clear_border}):} flood foreground $A$ from frame borders using \code{square_se(3)} and subtract $A \setminus R_A^D$.
+\end{theorybox}
+
+\section*{4. Grayscale Features \& Top-Hat}
+\begin{formulabox}[Beucher Gradient \& Lighting Correction]
+$g(f) = (f\oplus b) - (f\ominus b) \ge 0$ (object rims). \\
+$T_w(f) = f - (f\circ b) \ge 0$ (\code{white_top_hat}: bright peaks). \\
+$B_h(f) = (f\bullet b) - f \ge 0$ (\code{black_top_hat}: dark pits).
+\end{formulabox}
+
+\columnbreak
+
+\section*{5. Critical Pitfalls \& API (24 Exports)}
+\begin{pitfallbox}[Ch.\ 9 Traps]
+\begin{itemize}
+  \item \code{skimage.morphology.dilation} skips $\hat{B}$ reflection: match asymmetric kernels via \code{se[::-1, ::-1]}.
+  \item \code{fill_holes} MUST flood BG with 4-conn.\ \code{cross_se(3)}, never 8-conn.\ \code{square_se(3)}.
+\end{itemize}
+\end{pitfallbox}
+\begin{practicebox}[Exports (\texttt{src/dip/morphology.py})]
+\textbf{SEs:} \code{square_se}, \code{cross_se}, \code{disk_se}, \code{diamond_se}. \\
+\textbf{Binary:} \code{binary_erode}, \code{binary_dilate}, \code{binary_open}, \code{binary_close}. \\
+\textbf{Gray:} \code{grayscale_erode}, \code{grayscale_dilate}, \code{grayscale_open}, \code{grayscale_close}, \code{morphological_gradient}, \code{white_top_hat} (\code{top_hat}), \code{black_top_hat} (\code{bottom_hat}). \\
+\textbf{Topo/Geo:} \code{hit_or_miss}, \code{extract_boundary}, \code{morphological_skeleton}, \code{reconstruct_from_skeleton}, \code{geodesic_dilate}, \code{geodesic_erode}, \code{morphological_reconstruction}, \code{fill_holes}, \code{clear_border}.
+\end{practicebox}
+
+\section*{6. \texttt{tests/test\_morphology.py} (4/4)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) Duality, idempotence \& \code{skimage} binary parity; (2) Hit-or-Miss isolation, 28-px rect edge \& exact Lantuejoul skeleton recovery; (3) \code{ndimage.binary_fill_holes}, \code{sk_seg.clear_border} \& \code{1e-12} grayscale recon parity; (4) \code{1e-12} grayscale top-hat parity.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_morphology.py -v
+make -C docs/latex ch09   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
