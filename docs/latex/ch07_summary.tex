@@ -1,0 +1,184 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 7: Wavelet \& Other Image Transforms}
+
+\begin{document}
+
+\dipbanner{Chapter 7: Wavelet \& Other Image Transforms}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 7.1--7.10 \textbar{} Companion: Jain Ch.\ 5 (KLT / Unitary Compaction) \textbar{} Module: \texttt{src/dip/transforms.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Chapter~7 generalizes image frequency analysis beyond the 2-D Fourier transform into complete families of separable \emph{unitary} and \emph{multiresolution} representations. Fixed bases (\textbf{DCT-II}, \textbf{DST-I}, \textbf{Walsh--Hadamard}, \textbf{Haar}, \textbf{Slant}, \textbf{unitary DFT}) compete against the data-optimal covariance-diagonalizing \textbf{Karhunen--Loeve Transform (KLT / PCA)} for block energy compaction, while multi-scale \textbf{2-D Haar Fast Wavelet filter banks (FWT / DWT)} overcome fixed-grid blocking by tiling space and frequency jointly.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Express any separable 2-D unitary transform in matrix form $T = A F B^T$, inverse $F = A^H T B^*$, and outer-product basis image sum $F = \sum_{u,v} T[u,v]\,\Phi_{u,v}$ obeying Parseval conservation.
+  \item Construct orthonormal DCT-II, DST-I, unitary DFT, sequency vs.\ natural Walsh--Hadamard, localized Haar, and linear-ramp Slant matrices.
+  \item Derive KLT optimality (Jain Ch.~5): exact off-diagonal covariance zeroing and the zonal compaction ranking $\text{KLT} \ge \text{DCT} > \text{WHT}, \text{Haar}, \text{DFT}$.
+  \item Implement multi-level 2-D Haar subband filter banks (\code{dwt2_haar}, \code{wavedec2_haar}, \code{waverec2_haar}) handling arbitrary odd dimensions and Mallat quadrant packing.
+  \item Verify all 4 test groups and library parity (\code{SciPy dctn/dstn/hadamard}, \code{PyWavelets dwt2/wavedec2}) in \code{tests/test_transforms.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 7.1--7.10 \& Jain Ch.\ 5)}
+
+\subsection{Separable Unitary Transforms, Basis Images \& Parseval Law (Sec.\ 7.1)}
+
+\begin{formulabox}[2-D Separable Unitary Framework]
+For row basis $A \in \Cbb^{M\times M}$ ($A A^H = I_M$) and column basis $B \in \Cbb^{N\times N}$ ($B B^H = I_N$):
+\[
+  T = A F B^T, \qquad
+  F = A^H T B^* = \sum_{u=0}^{M-1}\sum_{v=0}^{N-1} T[u, v]\,\Phi_{u, v}, \qquad
+  \Phi_{u, v}[x, y] = A^*[u, x]\,B^*[v, y].
+\]
+\begin{itemize}
+  \item \textbf{Orthonormal Basis Images:} Stacking all $MN$ matrices $\Phi_{u,v}$ yields a unitary $MN \times MN$ Gram matrix ($G = I_{MN}$).
+  \item \textbf{Energy Conservation (Parseval):} $\|T\|_F^2 = \sum_{u,v} |T[u,v]|^2 = \sum_{x,y} |F[x,y]|^2 = \|F\|_F^2$.
+\end{itemize}
+\end{formulabox}
+
+\subsection{Six Classical Orthogonal / Unitary Transform Families (Sec.\ 7.6--7.9)}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l X@{}}
+\toprule
+Transform & Defining Formula / Recursion & Properties \& Primary Niche \\
+\midrule
+DCT-II ($N \ge 1$) & $\alpha(u)\cos\!\left(\frac{(2x+1)u\pi}{2N}\right)$, $\alpha(0)=\sqrt{\tfrac{1}{N}}, \alpha_{u>0}=\sqrt{\tfrac{2}{N}}$ & Symmetric boundary assumption removes block jumps; near-optimal compaction for JPEG (Ch.~8); matches \code{scipy.fft.dctn(norm="ortho")}. \\
+DST-I ($N \ge 1$) & $\sqrt{\frac{2}{N+1}}\sin\!\left(\frac{\pi(k+1)(m+1)}{N+1}\right)$ & Symmetric real basis zeroing endpoints; natural for Dirichlet PDEs and Poisson solvers. \\
+Unitary DFT & $\frac{1}{\sqrt{N}}\exp(-j 2\pi u x / N)$ & Complex periodic eigenvectors ($U U^H = I$); suffers wraparound block seams, reducing compaction vs.\ DCT. \\
+Walsh--Hadamard & $H_{2k} = \frac{1}{\sqrt{2}}\begin{bsmallmatrix}H_k & H_k \\ H_k & -H_k\end{bsmallmatrix}$ ($\pm 1/\sqrt{N}$) & Pure $\pm$ additions; \emph{natural order} matches \code{scipy.linalg.hadamard}; \emph{sequency order} sorts rows by zero-crossings $0..N-1$. \\
+Haar ($N=2^k$) & $\frac{1}{\sqrt{N}}$ DC + localized step splits ($2^{p/2}/\sqrt{N}$) & Simultaneously localized in space and scale; $O(N)$ fast transform and 2-tap wavelet prototype. \\
+Slant ($N=2^k$) & Pratt--Welch recursion mixing ramp constants $a_n, b_n$ & Row~1 forms a discrete linear gradient ramp, capturing smooth brightness slopes cleanly. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Karhunen--Loeve Transform (KLT / PCA) \& Compaction Optimality (Jain Ch.\ 5)}
+
+Partition an image into $K$ non-overlapping $B \times B$ vectorized patches $x_i \in \Rbb^{B^2}$ ($B=8 \implies 64$-D vectors), center $\tilde{x}_i = x_i - \mu$, and diagonalize the symmetric sample covariance matrix $C_x = \operatorname{Cov}(\tilde{X})$ via \code{np.linalg.eigh}:
+
+\begin{formulabox}[KLT Decorrelation \& Zonal Energy Compaction Theorem]
+Let $C_x = U^T \Lambda U$ where rows of $U \in \Rbb^{B^2 \times B^2}$ are orthonormal eigenvectors ordered by descending variance $\lambda_0 \ge \lambda_1 \ge \dots \ge \lambda_{B^2-1}$, with coefficients $y = (X - \mu) U^T$:
+\begin{enumerate}
+  \item \textbf{Exact Decorrelation:} $\operatorname{Cov}(Y) = \operatorname{diag}(\lambda_0, \dots, \lambda_{B^2-1})$ (zero cross-covariance between distinct modes).
+  \item \textbf{Minimum Zonal Reconstruction MSE:} Truncating all but the top $k$ eigenvectors minimizes expected reconstruction error $\sum_{j=k}^{B^2-1} \lambda_j$ across \emph{all} possible $B^2 \times B^2$ unitary bases:
+  \[
+    \text{PSNR}_{\text{KLT}} \;\ge\; \text{PSNR}_{\text{DCT}} \;>\; \text{PSNR}_{\text{WHT}},\;\text{PSNR}_{\text{Haar}},\;\text{PSNR}_{\text{DFT}}.
+  \]
+\end{enumerate}
+DCT closely trails KLT on smooth natural imagery while requiring zero data-dependent eigenvector storage!
+\end{formulabox}
+
+\subsection{2-D Fast Haar Wavelet Transform (Filter-Bank Pyramid, Sec.\ 7.10)}
+
+Unlike fixed $8 \times 8$ block transforms, the 2-D FWT computes multi-scale \emph{time/space-frequency localization} cleanly via separable 1-D orthogonal analysis pairs $h_{\text{lo}} = \frac{1}{\sqrt{2}}[1, 1]$ and $h_{\text{hi}} = \frac{1}{\sqrt{2}}[1, -1]$:
+
+\begin{formulabox}[1-Level Analysis/Synthesis \& Multi-Scale Mallat Pyramid]
+For each row, even/odd pairs split into downsampled approximation $c_{\text{lo}}[k] = \frac{x[2k]+x[2k+1]}{\sqrt{2}}$ and detail $c_{\text{hi}}[k] = \frac{x[2k]-x[2k+1]}{\sqrt{2}}$; running the same 1-D filter bank down columns yields four quarter-size subbands:
+\[
+  (cA,\; (cH,\; cV,\; cD)) \quad \text{with exact energy preservation } \|f\|_2^2 = \|cA\|_2^2 + \|cH\|_2^2 + \|cV\|_2^2 + \|cD\|_2^2.
+\]
+Synthesis reconstructs via $x[2k] = \frac{c_{\text{lo}}[k] + c_{\text{hi}}[k]}{\sqrt{2}}$, $x[2k+1] = \frac{c_{\text{lo}}[k] - c_{\text{hi}}[k]}{\sqrt{2}}$. Recursing $L$ times on $cA$ yields $[cA_L, (cH_L, cV_L, cD_L), \dots, (cH_1, cV_1, cD_1)]$, arranged visually into top-left coarse approx and outer detail quadrants via Mallat tiling.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 7 Visual Experiments (\texttt{ch07\_basis\_and\_compaction.png})]
+Generated by \code{experiments/ch07_transforms_and_wavelets.ipynb}: shows $8 \times 8$ outer-product basis tile grids for DCT, Walsh--Hadamard, Haar, and data-learned KLT alongside quantitative zonal PSNR curves across $5\%, 10\%, 25\%$ retained modes.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch07_basis_and_compaction.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Wavelet Shape Traps}
+
+\begin{pitfallbox}[Four Critical Chapter 7 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Unitary vs.\ Unnormalized Transform Conventions:} Notice Gonzalez Ch.~4's raw 2-D DFT puts $\frac{1}{MN}$ on the inverse transform ($\|F\|^2 = MN\|f\|^2$), whereas Ch.~7's \code{dft_matrix(n)} uses $\frac{1}{\sqrt{N}}$ on both forward and inverse ($U U^H = I$, matching Ch.~7 Parseval $\|T\|_2^2 = \|f\|_2^2$ directly!).
+  \item \textbf{Symmetric Border Replication on Odd Dimensions in Haar FWT:} When input height or width is odd (e.g., $73 \times 91$), replicating the final row/col matches \code{pywt.dwt2(..., "haar", mode="symmetric")} identically to \code{1e-12}! During multi-level reconstruction (\code{waverec2_haar}), intermediate stages must trim to the exact shape of the next finer detail band (\code{coeffs[idx+1][0].shape}) rather than doubling unconditionally.
+  \item \textbf{Complex Adjoint vs.\ Transpose for Unitary Complex Matrices:} Applying \code{inverse_separable_transform} or \code{inverse_block_transform} with \code{dft_matrix} requires conjugate transpose $A^H T B^*$, NOT plain real transpose $A^T T B$!
+  \item \textbf{Mallat Canvas Trimming Under Multi-Level Odd Sizes:} Because rounding up odd sizes via padding adds 1 pixel at a level, \code{pack_wavedec2} must crop \code{canvas[:sh, :sw]} cleanly to match each detail level's `(cH, cV, cD)` dimensions before quadrant stacking.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/transforms.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function Group} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{dct_matrix(n)}, \code{dst_matrix(n)}, \code{dft_matrix(n)} & Construct $N\times N$ orthonormal DCT-II, DST-I, and unitary DFT matrices. \\
+\code{hadamard_matrix(n, *, sequency_ordered=True)}, \code{haar_matrix(n)}, \code{slant_matrix(n)} & Recursive $N=2^k$ orthonormal matrices (sequency sort option on WHT; linear gradient on Slant row~1). \\
+\code{apply_separable_transform}, \code{inverse_separable_transform}, \code{dct2_matrix}, \code{idct2_matrix}, \code{basis_images} & Evaluates $A F B^T$, unitary inverse $A^H T B^*$, 2-D DCT-II parity wrapper, and $(M,N,M,N)$ basis tiles $\Phi_{u,v}$. \\
+\code{extract_blocks}, \code{assemble_blocks}, \code{block_transform}, \code{inverse_block_transform} & Vectorized non-overlapping $B \times B$ patch extraction and separable einsum transform $M F_{ab} M^T$. \\
+\code{klt_fit}, \code{klt_blocks}, \code{iklt_blocks}, \code{zonal_compact} & Covariance \code{eigh} basis learning, exact block decorrelation, and zonal top-\code{keep_fraction} reconstruction. \\
+\code{dwt2_haar}, \code{idwt2_haar}, \code{wavedec2_haar}, \code{waverec2_haar}, \code{pack_wavedec2} & Filter-bank 1-level/multi-level Haar FWT/IFWT matching PyWavelets (\code{mode="symmetric"}) + Mallat pyramid canvas. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={KLT vs.\ DCT zonal compaction comparison and odd-dimension 3-level Haar wavelet round-trip.}]
+import numpy as np
+from skimage import data
+from dip.transforms import (
+    dct_matrix, klt_blocks, pack_wavedec2, wavedec2_haar, waverec2_haar, zonal_compact,
+)
+from dip.utils import psnr, to_float64
+
+cam = to_float64(data.camera()[:256, :256])
+
+# 1. Verify KLT >= DCT zonal PSNR at 10% retained block modes
+rec_klt = zonal_compact(cam, keep_fraction=0.10, use_klt=True, block_size=8)
+rec_dct = zonal_compact(cam, keep_fraction=0.10, basis_1d=dct_matrix(8), block_size=8)
+assert psnr(cam, rec_klt) >= psnr(cam, rec_dct) - 1e-9
+
+# 2. Check exact KLT covariance diagonalization
+coeffs, basis, mean_vec, evals = klt_blocks(cam, block_size=8)
+assert np.allclose(np.cov(coeffs, rowvar=False), np.diag(evals), atol=1e-11)
+
+# 3. Odd-dimension 3-level 2-D Haar pyramid + lossless reconstruction
+odd = cam[:73, :91]
+pyr = wavedec2_haar(odd, levels=3)
+assert np.allclose(waverec2_haar(pyr, output_shape=odd.shape), odd, atol=1e-12)
+canvas = pack_wavedec2(pyr, normalize_details=True)
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_transforms.py})}
+
+\begin{verifybox}[Chapter 7 Automated Unit Test Suite (4/4 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_orthogonal_and_unitary_basis_matrices_and_parity}: Confirms $A A^T = A^T A = I$ (\code{1e-12}) across DCT, DST, WHT (sequency \& natural), Haar, Slant, and unitary DFT; verifies sequency zero-crossings $0..7$, \code{scipy.linalg.hadamard} scaling, Slant linear row~1 difference, and \code{1e-12} parity against \code{scipy.fft.dctn} and \code{dstn}.
+  \item \code{test_separable_transform_basis_images_and_parseval_energy}: Verifies Parseval energy equivalence (\code{1e-11}), \code{1e-12} round-trip across all 5 bases, basis-image synthesis $\sum T[u,v]\Phi_{u,v} = F$, and $I_{16}$ Gram identity.
+  \item \code{test_block_transform_klt_decorrelation_and_compaction_ranking}: Verifies $8\times 8$ block DCT inverse, KLT orthonormal basis \& diagonalized covariance $\operatorname{diag}(\lambda)$ (\code{1e-11}), exact reconstruction, and zonal compaction order $\text{KLT} \ge \text{DCT} > \text{WHT}, \text{Haar}, \text{DFT}$ at $5\%, 10\%, 25\%$.
+  \item \code{test_haar_2d_fwt_multilevel_reconstruction_and_pywt_parity}: Verifies \code{1e-12} subband parity vs.\ \code{pywt.dwt2}/\code{wavedec2} (\code{mode="symmetric"}), Parseval energy conservation, Mallat canvas shape, and \code{1e-12} recovery on odd $(73, 91)$ shapes.
+\end{enumerate}
+Command: \code{pytest tests/test_transforms.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Why DCT Beats DFT for Block Coding:} Why does \code{zonal_compact} with an $8\times 8$ DCT consistently outperform an $8 \times 8$ unitary DFT on natural photographs?
+  \\ \emph{Answer:} Periodically wrapping an $8 \times 8$ patch under DFT creates sharp wraparound discontinuities between opposite block edges (right to left), spreading energy into high harmonics; DCT effectively reflects each block symmetrically across borders, eliminating discontinuities and packing energy tightly near DC.
+
+  \item \textbf{WHT Natural vs.\ Sequency Order:} What distinguishes \code{hadamard_matrix(8, sequency_ordered=False)} from \code{sequency_ordered=True}?
+  \\ \emph{Answer:} Both span identical orthogonal $\pm 1/\sqrt{8}$ rows, but natural Kronecker order permutes frequency complexity nonlinearly; sequency ordering reorders rows by strictly increasing zero-crossing counts ($0, 1, \dots, 7$), mirroring increasing spatial frequency just like Fourier modes.
+
+  \item \textbf{Why KLT Is Practically Replaced by DCT:} If KLT achieves provably optimal covariance diagonalization and minimum zonal MSE, why do JPEG and video codecs standardize DCT instead?
+  \\ \emph{Answer:} KLT basis vectors depend on the input image's covariance matrix $C_x$, requiring $O(B^6)$ eigendecomposition and forcing the encoder to transmit the $B^2 \times B^2$ basis overhead alongside coefficients; DCT is fixed, universal, data-independent, and nearly matches KLT on smooth Markov-1 image statistics.
+
+  \item \textbf{Haar Energy Conservation:} If a 1-level 2-D Haar DWT produces `(cA, (cH, cV, cD))` of total squared norm $E_{\text{sub}}$ from an input image of norm $E_{\text{in}}$ on even $(128, 128)$ shape, how do $E_{\text{sub}}$ and $E_{\text{in}}$ compare?
+  \\ \emph{Answer:} Because $h_{\text{lo}}$ and $h_{\text{hi}}$ include the $1/\sqrt{2}$ orthonormal normalization factor, the 2-D transform is strictly unitary and $E_{\text{sub}} = E_{\text{in}}$ identically!
+
+  \item \textbf{Complex Unitary Inverse Pitfall:} If $U$ is \code{dft_matrix(8)} and $T = U F U^T$, why does $U^T T U$ fail to recover $F$?
+  \\ \emph{Answer:} Because $U$ is complex unitary symmetric ($U^T = U$), $U \cdot U$ negates frequency indices ($x \mapsto -x \bmod N$, flipping the patch upside down and mirrored) instead of inverting; unitary inversion strictly requires conjugate adjoints $U^H T U^*$.
+\end{enumerate}
+
+\end{document}

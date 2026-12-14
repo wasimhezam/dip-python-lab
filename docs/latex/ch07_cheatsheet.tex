@@ -1,0 +1,69 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 7 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 7 Cheat Sheet: Wavelets \& Image Transforms}{Gonzalez \& Woods (4e), Sec.\ 7.1--7.10 \textbar{} \texttt{dip.transforms}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Separable Unitary Transforms}
+\begin{formulabox}[Matrix Form, Basis Images \& Parseval]
+$T = A F B^T$, \quad $F = A^H T B^* = \sum_{u,v} T[u,v]\,\Phi_{u,v}$. \\
+$\Phi_{u,v}[x,y] = A^*[u,x] B^*[v,y]$, \quad $\|T\|_F^2 = \|F\|_F^2$.
+\end{formulabox}
+\begin{itemize}
+  \item \textbf{DCT-II:} $\alpha(u)\cos\!\bigl(\frac{(2x+1)u\pi}{2N}\bigr)$ ($\alpha_0=\sqrt{1/N}, \alpha_{u>0}=\sqrt{2/N}$); symmetric border $\implies$ top fixed compaction. Matches \code{scipy.fft.dctn(norm="ortho")}.
+  \item \textbf{DST-I:} $\sqrt{\frac{2}{N+1}}\sin(\frac{\pi k m}{N+1})$; matches \code{scipy.fft.dstn(norm="ortho")}.
+  \item \textbf{Unitary DFT:} $\frac{1}{\sqrt{N}} e^{-j2\pi ux/N}$ ($U^H U=I$).
+  \item \textbf{WHT ($N=2^k$):} $H_{2k}=\frac{1}{\sqrt{2}}\bigl[\begin{smallmatrix}H_k&H_k\\H_k&-H_k\end{smallmatrix}\bigr]$. Natural matches \code{scipy.linalg.hadamard}; \textbf{sequency} sorts by zero-crossings $0..N-1$.
+  \item \textbf{Haar ($N=2^k$):} localized steps $2^{p/2}/\sqrt{N}$. \textbf{Slant ($N=2^k$):} row~1 is discrete linear ramp.
+\end{itemize}
+
+\columnbreak
+
+\section*{2. Karhunen--Loeve (KLT / PCA)}
+\begin{formulabox}[Optimal Decorrelation \& Zonal Compaction]
+$B{\times}B$ blocks $X \to \tilde{X}=X-\mu$, \quad $C_x = \operatorname{Cov}(\tilde{X}) = U^T\Lambda U$. \\
+$Y = \tilde{X} U^T \implies \operatorname{Cov}(Y) = \operatorname{diag}(\lambda_0 \ge \dots \ge \lambda_{B^2-1})$.
+\end{formulabox}
+Retaining top $k$ modes minimizes MSE strictly across all unitary transforms:
+\[
+  \text{PSNR}_{\text{KLT}} \ge \text{PSNR}_{\text{DCT}} > \text{PSNR}_{\text{WHT}}, \text{Haar}, \text{DFT}.
+\]
+DCT requires zero data-dependent overhead yet nearly matches KLT on smooth images!
+
+\section*{3. 2-D Haar FWT Filter Bank}
+\begin{theorybox}[Subband Analysis, Synthesis \& Mallat Pyramid]
+$h_{\text{lo}}=\frac{1}{\sqrt{2}}[1,1]$, $h_{\text{hi}}=\frac{1}{\sqrt{2}}[1,-1]$ applied rows then cols: $(cA, (cH, cV, cD))$ preserves exact energy $\|f\|^2 = \sum \|s\|^2$ \& matches \code{pywt.dwt2(..., "haar", mode="symmetric")}. Recurse on $cA$ for $L$ levels: \code{[cA_L, ..., (cH_1, cV_1, cD_1)]}.
+\end{theorybox}
+\textbf{Odd-Size Guard:} \code{dwt2_haar} replicates final row/col on odd sides; \code{waverec2_haar} trims each level back to \code{coeffs[idx+1][0].shape}.
+
+\columnbreak
+
+\section*{4. \texttt{dip.transforms} API (21 Exports)}
+\begin{practicebox}[Grouped Signatures (\texttt{src/dip/transforms.py})]
+\begin{itemize}
+  \item \textbf{1-D Matrices:} \code{dct_matrix}, \code{dst_matrix}, \code{dft_matrix}, \code{hadamard_matrix}, \code{haar_matrix}, \code{slant_matrix}.
+  \item \textbf{2-D / Blocks:} \code{apply_separable_transform}, \code{inverse_separable_transform}, \code{dct2_matrix}, \code{idct2_matrix}, \code{basis_images}, \code{extract_blocks}, \code{assemble_blocks}, \code{block_transform}, \code{inverse_block_transform}.
+  \item \textbf{KLT \& Zonal:} \code{klt_fit}, \code{klt_blocks}, \code{iklt_blocks}, \code{zonal_compact}.
+  \item \textbf{Haar FWT:} \code{dwt2_haar}, \code{idwt2_haar}, \code{wavedec2_haar}, \code{waverec2_haar}, \code{pack_wavedec2}.
+\end{itemize}
+\end{practicebox}
+
+\section*{5. \texttt{tests/test\_transforms.py} (4/4)}
+\begin{verifybox}[Invariants \& Reference Parity]
+(1) $A A^T=I$ (\code{1e-12}), WHT sequency crossings, Slant ramp, \code{scipy dctn/dstn/hadamard} parity; (2) Parseval energy, $I_{16}$ Gram matrix, complex adjoint recovery; (3) KLT $\operatorname{diag}(\lambda)$ (\code{1e-11}) \& compaction order across 5/10/25\%; (4) \code{pywt} 1-/3-level parity \& odd \code{(73, 91)} lossless round-trip.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_transforms.py -v
+make -C docs/latex ch07   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
