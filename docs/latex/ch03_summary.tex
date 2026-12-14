@@ -1,0 +1,248 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 3: Intensity Transformations \& Spatial Filtering}
+
+\begin{document}
+
+\dipbanner{Chapter 3: Intensity Transformations \& Spatial Filtering}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 3.1--3.8 \textbar{} Companion Ref: DIPUM3E Ch.\ 3 \textbar{} Module: \texttt{src/dip/spatial.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Chapter~3 forms the core spatial-domain enhancement engine of \texttt{dip-python-lab}. Operations partition cleanly into \emph{point transformations} $s = T(r)$ (operating pixel-by-pixel without spatial context), \emph{histogram statistics mappings} (global and local CDF redistribution), and \emph{neighborhood spatial filters} $g(x,y) = T[f(x,y)]$ spanning linear correlation/convolution, SVD rank-1 kernel factorization, nonlinear order-statistic impulse suppression, derivative sharpening, and the eight-stage composite enhancement pipeline of Gonzalez Sec.~3.8.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Formulate point operators (negative, log, power-law gamma, 3-segment piecewise stretch) and exact 8-plane binary bit decomposition $f = \sum_{b=0}^7 2^b P_b$.
+  \item Prove continuous histogram equalization flatness, solve discrete histogram specification via CDF inversion, and apply local sliding-window HE / local statistics gating where global HE fails.
+  \item Distinguish spatial correlation from convolution ($180^\circ$ kernel flip), align padding modes cleanly across \code{NumPy}, \code{SciPy}, and \code{OpenCV}, and factor rank-1 kernels via SVD to drop complexity from $O(mn)$ to $O(m+n)$ per pixel.
+  \item Contrast Gaussian smoothing against median order-statistic denoising on salt-and-pepper noise, and unify Laplacian, Sobel, DoG, unsharp/highboost, and Gonzalez Sec.~3.8 gradient-masked sharpening.
+  \item Verify all 24 public functions in \code{dip.spatial} against the 11 automated tests in \code{tests/test_spatial.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 3.2--3.8)}
+
+\subsection{Point Intensity Transformations \& Bit-Plane Slicing (Sec.\ 3.2)}
+
+Working on normalized intensities $r \in [0.0, 1.0]$ keeps parameters scale-invariant across 8-bit and 16-bit sensors:
+
+\begin{formulabox}[Canonical Point Transformations \& Bit Decomposition]
+\textbf{1. Negative:} $s = \max_{\text{val}} - r$ (inverts intensity polarity; involutive: $T(T(r)) = r$). \\[2pt]
+\textbf{2. Logarithmic:} $s = c \ln(1 + r)$ (maps huge dynamic ranges, e.g., DFT spectra spanning $10^6:1$, into displayable levels; implemented stably via \code{np.log1p}). \\[2pt]
+\textbf{3. Power-Law (Gamma, $\gamma > 0$):} $s = c\,r^{\gamma}$ ($\gamma < 1$ expands dark values/shadow structure; $\gamma > 1$ compresses darks and boosts highlight contrast; $\gamma = 1, c=1$ is identity). \\[2pt]
+\textbf{4. 3-Segment Piecewise Linear Stretch:} Passes monotonically through $(0,0) \to (r_1, s_1) \to (r_2, s_2) \to (1,1)$ with $0 \le r_1 \le r_2 \le 1$; reduces to identity if $s_k = r_k$ and binary thresholding at $T$ when $r_1 = r_2 = T,\; s_1 = 0,\; s_2 = 1$. \\[2pt]
+\textbf{5. Bit-Plane Slicing (\texttt{uint8}):} Decomposes an 8-bit image into eight binary layers $P_b(x,y) \in \{0, 1\}$:
+\[
+  P_b(x,y) = \bigl(\text{uint8}(f(x,y)) \gg b\bigr) \mathbin{\&} 1, \qquad
+  f_{\text{rec}}(x,y) = \frac{1}{255}\sum_{b=0}^{7} 2^b P_b(x,y).
+\]
+Top bits ($b \in \{4..7\}$) capture primary visual geometry and dominant PSNR; low bits ($b \in \{0..3\}$) carry fine quantization noise and steganographic watermark slots (Ch.~8).
+\end{formulabox}
+
+\subsection{Global, Specified \& Local Histogram Processing (Sec.\ 3.3)}
+
+\begin{formulabox}[Continuous Equalization Proof \& Discrete LUT Mapping]
+For a continuous PDF $p_r(r) > 0$ on $[0, D]$, defining the scaled CDF transform
+\[
+  s = T(r) = D \int_{0}^{r} p_r(w)\,dw
+  \;\implies\;
+  \frac{ds}{dr} = D\,p_r(r)
+  \;\implies\;
+  p_s(s) = p_r(r)\left|\frac{dr}{ds}\right| = \frac{1}{D} \quad (\text{strictly uniform}).
+\]
+\textbf{Discrete Equalization ($K$ bins):} $\text{CDF}[k] = \frac{1}{MN}\sum_{j=0}^{k} h_j$, quantized LUT $s_k = \frac{\operatorname{round}((K-1)\,\text{CDF}[k])}{K - 1}$. Unlike the continuous case, merged integer bins spread contrast globally without yielding an exactly flat discrete histogram. Constant-intensity inputs remain finite (zero NaN) because $\sum h_j = MN$ still gives a well-defined LUT value.
+\end{formulabox}
+
+\begin{itemize}
+  \item \textbf{Histogram Matching (Specification):} To map source density $p_r$ to a target reference $p_z$, equate both CDFs ($G(z) = s = T(r)$) so each input bin $k$ chooses the smallest output bin $z$ satisfying $\text{CDF}_{\text{ref}}(z) \ge \text{CDF}_{\text{src}}(k)$ via \code{np.searchsorted(..., side="left")}.
+  \item \textbf{Why Global Equalization Fails Locally:} Large bright or uniform backgrounds pin small dim islands to near-zero CDF slopes, crushing fine local contrast. Two local cures exist (Sec.~3.3.3--3.3.4):
+  \begin{enumerate}
+    \item \emph{Local Histogram Equalization:} Evaluates rank inside a sliding $w \times w$ neighborhood centered at $(x, y)$: $s(x, y) \approx \frac{1}{w^2}|\{q \in W_{xy} : f(q) \le f(x, y)\}|$.
+    \item \emph{Local Statistics Gating (Sec.~3.3.4):} Boosts pixel intensity by factor $c > 1$ strictly where the local window mean $m_{S_{xy}}$ and local std $\sigma_{S_{xy}}$ satisfy global thresholds:
+    \[
+      k_0\,m_G \le m_{S_{xy}} \le k_1\,m_G \quad \land \quad k_2\,\sigma_G \le \sigma_{S_{xy}} \le k_3\,\sigma_G,
+      \qquad
+      \sigma_{S_{xy}} = \sqrt{\max\!\left(\overline{f^2}_{W} - (\bar{f}_{W})^2,\; 0\right)}.
+    \]
+  \end{enumerate}
+\end{itemize}
+
+\subsection{Spatial Correlation, Convolution \& SVD Kernel Separability (Sec.\ 3.4)}
+
+For an odd $(2a + 1) \times (2b + 1)$ spatial filter kernel $w$:
+
+\begin{formulabox}[Correlation, Convolution \& SVD Separable Factorization]
+\[
+  (w \star f)(x, y) = \sum_{s=-a}^{a}\sum_{t=-b}^{b} w(s, t)\,f(x + s, y + t), \qquad
+  (w * f)(x, y) = \sum_{s=-a}^{a}\sum_{t=-b}^{b} w(s, t)\,f(x - s, y - t) = (w_{\text{rot180}} \star f)(x, y).
+\]
+Symmetric kernels ($w = w_{\text{rot180}}$, e.g., box, Gaussian, Laplacian) make correlation and convolution identical; asymmetric masks (e.g., Sobel $G_x, G_y$ or general edge weights) reverse signs/shift unless properly rotated by $180^\circ$ (\code{k[::-1, ::-1]}).
+
+\textbf{SVD Rank-1 Kernel Factorization:} Given $W \in \Rbb^{m \times n}$ with SVD $W = U \Sigma V^T$, $W$ is separable within tolerance $\text{tol}$ iff $\sigma_1 \le \text{tol} \cdot \sigma_0$ (numerical rank $\le 1$):
+\[
+  v_{\text{col}} = \sqrt{\sigma_0}\,u_0 \in \Rbb^m, \qquad
+  v_{\text{row}} = \sqrt{\sigma_0}\,v_0^T \in \Rbb^n, \qquad
+  W \approx v_{\text{col}}\,v_{\text{row}}^T.
+\]
+By associativity of convolution, $W * f = v_{\text{col}} * (v_{\text{row}}^T * f)$ lowers arithmetic cost from $m \cdot n$ to $m + n$ MACs/pixel (e.g., $4.5\times$ fewer ops for a $9 \times 9$ Gaussian). Notice 2-D Gaussians and box filters are strictly separable, whereas the isotropic $3 \times 3$ discrete Laplacian has rank $\ge 2$ and cannot be factored!
+\end{formulabox}
+
+\subsection{Smoothing Linear vs.\ Order-Statistic Filters (Sec.\ 3.5)}
+
+\begin{itemize}
+  \item \textbf{Gaussian vs.\ Box Smoothing:} Normalized 2-D Gaussian $G(x, y) = Z^{-1} \exp\!\bigl(-(x^2+y^2)/(2\sigma^2)\bigr)$ decays smoothly in both spatial and frequency domains without box-kernel sinc sidelobe ringing.
+  \item \textbf{Nonlinear Order-Statistic Filters:} Rank pixels inside a sliding odd $w \times w$ neighborhood:
+  \begin{itemize}
+    \item \emph{Median:} Beats linear smoothing dramatically on bipolar \emph{salt-and-pepper} impulse noise while keeping sharp step edges unblurred.
+    \item \emph{Min (0th percentile) / Max (100th percentile) / Midpoint:} $\tfrac{1}{2}(\min + \max)$ suppresses uniform noise, while min/max behave as dark/bright spatial erosion/dilation precursors (Ch.~9).
+  \end{itemize}
+\end{itemize}
+
+\subsection{Sharpening, DoG Bandpass \& Gonzalez Sec.\ 3.8 Pipeline (Sec.\ 3.6--3.8)}
+
+\begin{formulabox}[Spatial Derivative Operators, Unsharp Mask \& DoG]
+\textbf{1. Discrete Isotropic Laplacians (sum $= 0$, invariant on constants \& ramps):}
+\[
+  L_4 = \begin{bmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{bmatrix}, \qquad
+  L_8 = \begin{bmatrix} 1 & 1 & 1 \\ 1 & -8 & 1 \\ 1 & 1 & 1 \end{bmatrix}, \qquad
+  f_{\text{sharp}} = f - \nabla^2 f \quad (\text{negative center sign } \implies \text{subtract } \nabla^2 f).
+\]
+\textbf{2. Sobel First-Order Gradient:} $K_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix},\; K_y = K_x^T,\; |\nabla f| = \sqrt{g_x^2 + g_y^2}$ (peaks directly on edges, zero on flat regions). \\[2pt]
+\textbf{3. Unsharp Masking ($k=1$) \& Highboost ($k > 1$):} $f_{\text{out}} = f + k\,(f - f_{\text{blur}})$ (preserves flat regions identically). \\[2pt]
+\textbf{4. Difference of Gaussians (DoG Bandpass, Sec.\ 3.7):} $W_{\text{DoG}} = G(s, \sigma_{\text{low}}) - G(s, \sigma_{\text{high}})$ with $0 < \sigma_{\text{low}} < \sigma_{\text{high}}$ ($\sum W_{\text{DoG}} = 0$, killing uniform DC illumination).
+\end{formulabox}
+
+\textbf{Gonzalez Sec.\ 3.8 Eight-Stage Composite Spatial Pipeline:} Enhancing noisy low-dynamic-range anatomical scans (like bone/angiography imaging) cannot rely on raw Laplacian sharpening alone because second derivatives amplify noise across smooth plateaus. \code{combine_spatial_enhancement} chains:
+(1) \code{original} $f$ $\to$ (2) \code{laplacian} detail $-\nabla^2 f$ $\to$ (3) \code{laplacian_sharpened} $\operatorname{clip}(f - \nabla^2 f)$ $\to$ (4) \code{sobel} $|\nabla f|$ $\to$ (5) normalized \code{smoothed_sobel} gate $M \in [0, 1]$ via separable $5 \times 5$ box filter $\to$ (6) \code{masked_laplacian} $M \odot (-\nabla^2 f)$ (mutes noise in smooth areas while keeping true edge detail!) $\to$ (7) \code{sharpened} $\operatorname{clip}(f + \text{masked})$ $\to$ (8) \code{final} $= \text{sharpened}^\gamma$ ($\gamma < 1$ opens dark dynamic range).
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 3 Visual Experiments (\texttt{ch03\_spatial\_enhancement.png})]
+Generated by \code{experiments/ch03_spatial_filtering.ipynb}: showcases (1) global vs.\ local HE revealing dark embedded texture, (2) Gaussian blur failure vs.\ $3\times 3$ median recovery under salt-and-pepper noise, and (3) intermediate maps of the 8-stage Sec.~3.8 composite spatial enhancement pipeline.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch03_spatial_enhancement.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Library Boundary Modes}
+
+\begin{pitfallbox}[Exact Boundary Mode Mapping Across NumPy, SciPy \& OpenCV]
+Boundary naming diverges inconsistently across Python imaging libraries! Use this exact verified equivalence table (checked to \code{1e-12} in \code{tests/test_spatial.py}):
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l X X X@{}}
+\toprule
+dip Mode & NumPy (\code{np.pad}) & SciPy (\code{scipy.ndimage}) & OpenCV (\code{cv2}) \\
+\midrule
+\code{"zero"} & \code{mode="constant", 0.0} & \code{mode="constant", cval=0.0} & \code{BORDER_CONSTANT} \\
+\code{"reflect"} & \code{mode="reflect"} (\code{d c b | a b c d}) & \code{mode="mirror"} (NOT \code{"reflect"}!) & \code{BORDER_REFLECT_101} \\
+\code{"replicate"} & \code{mode="edge"} (\code{a a a | a b c}) & \code{mode="nearest"} & \code{BORDER_REPLICATE} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Additional engineering safeguards in \code{dip.spatial}:
+\begin{itemize}
+  \item \textbf{Correlation vs.\ Convolution Library Names:} \code{cv2.filter2D} and \code{scipy.ndimage.correlate} compute \emph{correlation} (no kernel flip), whereas \code{scipy.signal.convolve2d} flips the kernel by $180^\circ$.
+  \item \textbf{Odd Kernel Requirement:} \code{correlate2d}, \code{box_kernel}, \code{gaussian_kernel}, \code{order_statistic_filter}, and \code{local_histogram_equalize} reject even dimensions so neighborhood centers remain unambiguous.
+  \item \textbf{Memory-Bounded Local HE:} \code{local_histogram_equalize} slices \code{sliding_window_view} into 64-row chunks to avoid allocating multi-gigabyte 4-D window tensors on large frames.
+\end{itemize}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/spatial.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Group / Function(s)} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{negative}, \code{log_transform}, \code{gamma_transform} & Normalized float point ops ($c \ln(1+r)$, $c r^\gamma$ with $\gamma > 0$). \\
+\code{contrast_stretch(img, r1, s1, r2, s2)} & 3-segment piecewise linear stretch; requires $0 \le r_1 \le r_2 \le 1$, $s_k \in [0, 1]$. \\
+\code{bit_plane_slice}, \code{reconstruct_from_bit_planes} & Extracts \code{(8, H, W)} LSB-to-MSB \code{uint8} planes and losslessly reconstructs selected indices \code{bits}. \\
+\code{histogram_equalize(img, *, nbins=256)} & Global CDF equalization to $[0, 1]$ \code{float64}; NaN-safe on constant inputs. \\
+\code{histogram_match(src, ref, *, nbins=256)} & CDF inversion LUT matching via \code{np.searchsorted(..., side="left")}. \\
+\code{local_histogram_equalize(img, window_size=15, *, padding="reflect")} & Odd \code{window_size}; chunked sliding-window local rank equalization. \\
+\code{local_statistics_enhance(img, window_size=3, *, k0..k3, c=4.0, padding="reflect")} & Separable-box local mean/std gating (\code{k0=0, k1=0.25, k2=0, k3=0.1}); scales matching dark pixels by \code{c}. \\
+\code{pad_image(img, pad_h, pad_w, *, mode="zero")} & Symmetric padding supporting \code{"zero"}, \code{"reflect"}, and \code{"replicate"}. \\
+\code{correlate2d}, \code{convolve2d} & \code{sliding_window_view} + \code{np.einsum("ijmn,mn->ij")} for odd kernels (\code{"same"} size). \\
+\code{separate_kernel}, \code{is_separable}, \code{convolve2d_separable} & SVD rank-1 check ($\sigma_1 \le \text{tol}\cdot\sigma_0$) and two-pass 1-D convolution. \\
+\code{order_statistic_filter(img, size=3, *, stat="median", padding="reflect")} & Nonlinear filter over \code{stat in \{"median", "min", "max", "midpoint"\}}. \\
+\code{box_kernel}, \code{gaussian_kernel}, \code{dog_bandpass_kernel}, \code{laplacian_kernel} & Analytical kernels: unit-sum box \& Gaussian, zero-sum DoG ($0 < \sigma_{\text{low}} < \sigma_{\text{high}}$), 4/8-neighbor Laplacian. \\
+\code{sobel_gradients(img, *, padding="replicate")} & Returns \code{(gx, gy, mag)} horizontal/vertical Sobel responses and Euclidean magnitude. \\
+\code{unsharp_mask(img, *, sigma=1.0, k=1.0, kernel_size=5, padding="reflect")} & Separable Gaussian blur + scaled detail addition ($k \ge 0$). \\
+\code{combine_spatial_enhancement(img, *, gamma=0.5, smooth_size=5, padding="replicate")} & Runs the 8-stage Gonzalez Sec.~3.8 pipeline; returns \code{dict[str, FloatArray]} of all 8 intermediate stages. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 3 SVD separable convolution, order-statistic impulse denoising, and Sec.\ 3.8 pipeline usage.}]
+import numpy as np
+from dip.spatial import (
+    bit_plane_slice, combine_spatial_enhancement, convolve2d, convolve2d_separable,
+    gaussian_kernel, order_statistic_filter, reconstruct_from_bit_planes, separate_kernel,
+)
+from dip.utils import make_step_edge, psnr
+
+img = make_step_edge(64, low=0.2, high=0.8)
+gk = gaussian_kernel(size=7, sigma=1.4)
+col_v, row_v = separate_kernel(gk)                              # rank-1 SVD factorization
+assert np.allclose(convolve2d(img, gk), convolve2d_separable(img, gk), atol=1e-12)
+
+# Lossless uint8 reconstruction from all 8 bit planes vs top-4 MSBs
+planes = bit_plane_slice(img)
+rec_all = reconstruct_from_bit_planes(planes)
+rec_msb = reconstruct_from_bit_planes(planes, bits=range(4, 8))
+assert psnr(rec_all, rec_msb) > 20.0
+
+# 3x3 median beats Gaussian blur on salt-and-pepper noise, and Sec. 3.8 exposes 8 stages
+noisy = img.copy(); noisy[10, 10] = 1.0; noisy[20, 20] = 0.0
+denoised = order_statistic_filter(noisy, size=3, stat="median", padding="reflect")
+stages = combine_spatial_enhancement(denoised, gamma=0.5, smooth_size=5)
+assert set(stages.keys()) == {
+    "original", "laplacian", "laplacian_sharpened", "sobel",
+    "smoothed_sobel", "masked_laplacian", "sharpened", "final",
+}
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_spatial.py})}
+
+\begin{verifybox}[Chapter 3 Automated Unit Test Suite (11/11 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_intensity_transforms_invariants}: Double negative involution, $\gamma=1$ identity, and $\ln(1+0)=0$.
+  \item \code{test_contrast_stretch_identity_and_threshold_limit}: Identity slope invariance, hard threshold limit at $r_1=r_2=0.5$, and \code{r1 > r2} guard.
+  \item \code{test_bit_plane_slicing_and_lossless_reconstruction}: \code{(8, H, W)} binary check, lossless 8-plane recovery (\code{1e-12}), and $\text{PSNR}(\text{MSB}_{4..7}) > \text{PSNR}(\text{LSB}_{0..3})$.
+  \item \code{test_histogram_equalization_increases_spread_and_handles_constant}: Strict contrast std growth on compressed camera image + finite constant-input guard.
+  \item \code{test_histogram_match_aligns_distribution_toward_reference}: Reduces mean-shift gap between dark and bright distributions.
+  \item \code{test_local_histogram_and_local_statistics_enhance_dark_features}: Proves local HE and Sec.~3.3.4 gating boost hidden dark square detail where global HE fails while leaving bright surrounds untouched.
+  \item \code{test_correlate2d_and_convolve2d_match_scipy_and_opencv}: Verifies \code{1e-12} parity on an asymmetric kernel against \code{scipy.signal.convolve2d}, \code{scipy.ndimage.correlate}, and \code{cv2.filter2D}.
+  \item \code{test_separable_svd_decomposition_and_convolution_equivalence}: SVD Gaussian rank-1 equivalence (\code{1e-12}) vs.\ non-separable Laplacian \code{ValueError}.
+  \item \code{test_order_statistic_filters_match_scipy_and_beat_gaussian_on_impulse_noise}: Verifies \code{"reflect" == mirror} and \code{"replicate" == nearest} parity for \code{median/min/max}, plus higher impulse-noise PSNR than Gaussian smoothing.
+  \item \code{test_dog_bandpass_and_combined_spatial_enhancement}: Verifies zero DC DoG response, flat-area variance suppression in \code{masked_laplacian} vs.\ raw \code{laplacian}, and all 8 Sec.~3.8 dictionary keys.
+  \item \code{test_sobel_and_unsharp_behavior_on_step_edge}: Confirms $g_y = 0$, $g_x > 0$ on vertical step edges and unsharp invariance on flat images.
+\end{enumerate}
+Command: \code{pytest tests/test_spatial.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Choosing Gamma vs.\ Log Compression:} Why apply \code{log_transform} to visualize a 2-D DFT magnitude spectrum whereas \code{gamma_transform(..., gamma=0.5)} is preferred for underexposed radiographs?
+  \\ \emph{Answer:} A 2-D DFT spectrum spans $5$--$7$ orders of magnitude ($\text{DC} \gg \text{high freqs}$), which requires logarithmic dynamic compression $\ln(1+r)$. Natural shadows span bounded ratios where smooth power tuning ($\gamma \approx 0.4\text{--}0.6$) gently lifts dark mid-tones without crushing bright detail.
+
+  \item \textbf{Separable Complexity Speedup:} How many multiply-accumulate operations per pixel does a $15 \times 15$ Gaussian filter require directly versus via \code{convolve2d_separable}? Is a $3 \times 3$ 8-neighbor Laplacian separable?
+  \\ \emph{Answer:} Direct 2-D: $15 \times 15 = 225$ MACs/pixel; SVD 1-D passes: $15 + 15 = 30$ MACs/pixel ($7.5\times$ reduction). The $3 \times 3$ Laplacian has two nonzero singular values ($\text{rank} = 2$), so it is \emph{not} separable.
+
+  \item \textbf{SciPy Reflection Bug:} If you write \code{ndimage.median_filter(img, size=3, mode="reflect")}, why does it disagree near borders with \code{np.pad(..., mode="reflect")}?
+  \\ \emph{Answer:} \code{scipy.ndimage} \code{mode="reflect"} repeats the border pixel (\code{d c b a | a b c d}), whereas \code{np.pad(..., mode="reflect")} mirrors about the border pixel without duplicating it (\code{d c b | a b c d}), which corresponds to \code{scipy.ndimage} \code{mode="mirror"} and \code{cv2.BORDER_REFLECT_101}.
+
+  \item \textbf{Why Smooth the Sobel Gradient in Sec.\ 3.8:} In \code{combine_spatial_enhancement}, why multiply \code{-nabla^2 f} by a $5 \times 5$ \emph{box-smoothed} Sobel gradient mask instead of using raw \code{sobel} or adding raw \code{laplacian} directly?
+  \\ \emph{Answer:} Raw Laplacian adds high-frequency amplification everywhere (blowing up flat-region speckle/noise), whereas an unsmoothed Sobel edge mask is thin and fragile under noise; blurring the gradient creates smooth weighting halos around true object boundaries while driving weights near zero on uniform flats.
+
+  \item \textbf{Bit-Plane Capacity:} If an attacker embeds invisible binary watermarks strictly into bit plane $0$ (LSB) of an 8-bit grayscale image normalized to $[0, 1]$, what is the worst-case absolute pixel perturbation?
+  \\ \emph{Answer:} Flipping bit $b=0$ alters the integer intensity by $\pm 1$ quantization step, or $\frac{1}{255} \approx 0.00392$ on $[0, 1]$ (corresponding to bounded minimum $\text{PSNR} \ge 20\log_{10}(255) \approx 48.13\,\text{dB}$).
+\end{enumerate}
+
+\end{document}

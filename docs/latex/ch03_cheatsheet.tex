@@ -1,0 +1,89 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 3 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 3 Cheat Sheet: Intensity Transforms \& Spatial Filtering}{Gonzalez \& Woods (4e), Sec.\ 3.1--3.8 \textbar{} \texttt{dip.spatial}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Point Transforms \& Bit Planes}
+\begin{itemize}
+  \item \textbf{Negative:} $s = \max_{\text{val}} - r$ (involution).
+  \item \textbf{Log:} $s = c\ln(1+r)$ (\code{np.log1p}; DFT spectra).
+  \item \textbf{Gamma ($\gamma>0$):} $s = c\,r^\gamma$ ($\gamma<1$ lifts shadows).
+  \item \textbf{3-Seg Stretch:} piecewise through $(r_1,s_1), (r_2,s_2)$ with $0 \le r_1 \le r_2 \le 1$; threshold limit when $r_1=r_2=T, s_1=0, s_2=1$.
+  \item \textbf{Bit Planes:} $P_b = (\text{uint8}(f)\gg b) \mathbin{\&} 1$, $f=\frac{1}{255}\sum_{b=0}^7 2^b P_b$ (MSBs $4..7$: geometry; LSBs $0..3$: noise/watermarks).
+\end{itemize}
+
+\section*{2. Global, Specified \& Local Histograms}
+\begin{formulabox}[Continuous HE, Match \& Local Statistics]
+$s = D\!\int_0^r p_r(w)\,dw \implies p_s(s)=\frac{1}{D}$. \\
+\textbf{Discrete Match:} smallest $z$ with $\text{CDF}_{\text{ref}}(z) \ge \text{CDF}_{\text{src}}(k)$ (\code{np.searchsorted(..., side="left")}). \\
+\textbf{Sec.\ 3.3.4 Gate:} $k_0 m_G \le m_{S_{xy}} \le k_1 m_G \;\land\; k_2 \sigma_G \le \sigma_{S_{xy}} \le k_3 \sigma_G$, $\sigma_{S_{xy}} = \sqrt{\max(\overline{f^2}_W - \bar{f}_W^2, 0)}$.
+\end{formulabox}
+Global HE washes out small dim targets; \code{local_histogram_equalize} ranks within sliding $w\times w$ windows (64-row chunks).
+
+\section*{3. Padding Equivalence Matrix}
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+\textbf{\texttt{dip}} & \textbf{\texttt{scipy.ndimage}} & \textbf{\texttt{cv2} / \texttt{np.pad}} \\
+\midrule
+\code{zero} & \code{constant (0.0)} & \code{BORDER_CONSTANT} \\
+\code{reflect} & \code{mirror} (NOT reflect!) & \code{BORDER_REFLECT_101} \\
+\code{replicate} & \code{nearest} & \code{BORDER_REPLICATE} \\
+\bottomrule
+\end{tabularx}
+
+\columnbreak
+
+\section*{4. Correlation, Convolution \& SVD}
+\begin{formulabox}[2-D Filtering \& Rank-1 SVD Factorization]
+$(w \star f)(x,y) = \sum_{s,t} w(s,t) f(x+s, y+t)$ (\code{cv2.filter2D}). \\
+$(w * f)(x,y) = (w_{\text{rot180}} \star f)(x,y)$ (\code{signal.convolve2d}). \\
+$W = U\Sigma V^T,\;\sigma_1 \le \text{tol}\,\sigma_0 \implies v_c=\sqrt{\sigma_0}u_0,\; v_r=\sqrt{\sigma_0}v_0^T$.
+\end{formulabox}
+Separable 2-pass $v_c * (v_r^T * f)$ lowers MACs from $m n$ to $m+n$. Box \& Gaussian are separable; Laplacian ($\text{rank}\ge 2$) is not.
+
+\section*{5. Smoothing, Order-Stats \& Derivatives}
+\begin{itemize}
+  \item \textbf{Order-Statistic (odd $w\times w$):} \code{median} kills bipolar salt-and-pepper spikes while keeping step edges crisp; \code{min}, \code{max}, \code{midpoint}$=\frac{1}{2}(\min+\max)$.
+  \item \textbf{Gaussian \& DoG:} $G(x,y) \propto e^{-(x^2+y^2)/(2\sigma^2)}$; zero-sum DoG $= G(\sigma_{\text{low}}) - G(\sigma_{\text{high}})$ ($\sigma_{\text{low}} < \sigma_{\text{high}}$).
+  \item \textbf{Laplacian ($L_4 / L_8$):} center $-4$ or $-8$, sum $= 0 \implies$ sharpen via $f - \nabla^2 f$.
+  \item \textbf{Sobel \& Unsharp:} $|\nabla f| = \sqrt{g_x^2 + g_y^2}$; highboost $= f + k(f - f_{\text{blur}})$ ($k=1$ unsharp, $k>1$ highboost).
+\end{itemize}
+
+\section*{6. Gonzalez Sec.\ 3.8 Pipeline}
+\begin{theorybox}[8-Stage Composite Enhancement Flow]
+\code{original} $f$ $\to$ \code{laplacian} ($-\nabla^2 f$) $\to$ \code{laplacian_sharpened} $\to$ \code{sobel} ($|\nabla f|$) $\to$ \code{smoothed_sobel} (normalized box-smoothed $M\in[0,1]$) $\to$ \code{masked_laplacian} ($M \odot -\nabla^2 f$, quiets flat noise) $\to$ \code{sharpened} $\to$ \code{final} ($\text{sharpened}^\gamma$).
+\end{theorybox}
+
+\columnbreak
+
+\section*{7. \texttt{dip.spatial} Quick API (24 Exports)}
+\begin{practicebox}[Grouped Signatures (\texttt{src/dip/spatial.py})]
+\begin{itemize}
+  \item \textbf{Point \& Bits:} \code{negative}, \code{log_transform}, \code{gamma_transform}, \code{contrast_stretch}, \code{bit_plane_slice}, \code{reconstruct_from_bit_planes}.
+  \item \textbf{Histograms:} \code{histogram_equalize}, \code{histogram_match}, \code{local_histogram_equalize}, \code{local_statistics_enhance}.
+  \item \textbf{Conv \& SVD:} \code{pad_image}, \code{correlate2d}, \code{convolve2d}, \code{separate_kernel}, \code{is_separable}, \code{convolve2d_separable}.
+  \item \textbf{Kernels \& Nonlinear:} \code{box_kernel}, \code{gaussian_kernel}, \code{dog_bandpass_kernel}, \code{laplacian_kernel}, \code{order_statistic_filter}.
+  \item \textbf{Sharpen:} \code{sobel_gradients}, \code{unsharp_mask}, \code{combine_spatial_enhancement}.
+\end{itemize}
+\end{practicebox}
+
+\section*{8. \texttt{tests/test\_spatial.py} (11/11)}
+\begin{verifybox}[Invariants \& Reference Parity]
+(1) Involution \& $\gamma=1$, (2) stretch identity/threshold, (3) 8-plane lossless reconstruction \& MSB $>$ LSB PSNR, (4) HE spread \& finite const, (5) histogram match mean shift, (6) local HE/stats boost hidden dark patch, (7) \code{1e-12} parity vs.\ \code{signal.convolve2d}, \code{ndimage.correlate}, \code{cv2.filter2D}, (8) SVD Gaussian equivalence \& Laplacian \code{ValueError}, (9) order-stat \code{mirror/nearest} parity \& impulse PSNR $>$ Gaussian, (10) zero-DC DoG \& all 8 Sec.\ 3.8 keys, (11) Sobel \& flat unsharp invariance.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_spatial.py -v
+make -C docs/latex ch03   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}

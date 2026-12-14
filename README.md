@@ -51,7 +51,7 @@ dip-python-lab/
 | :---: | :--- | :--- | :--- |
 | 1 | Introduction & Engineering Setup | `dip.utils` · [Overview](docs/ch01_system_overview.md) · [TeX Summary](docs/latex/ch01_summary.tex) · [Cheat Sheet](docs/latex/ch01_cheatsheet.tex) | Complete (6 tests) |
 | 2 | Digital Image Fundamentals | `dip.fundamentals` · [TeX Summary](docs/latex/ch02_summary.tex) · [Cheat Sheet](docs/latex/ch02_cheatsheet.tex) | Complete (8 tests) |
-| 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
+| 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` · [TeX Summary](docs/latex/ch03_summary.tex) · [Cheat Sheet](docs/latex/ch03_cheatsheet.tex) | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Complete (4 tests) |
 | 6 | Color Image Processing | `dip.color` | Complete (7 tests) |
