@@ -1,0 +1,82 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 4 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 4 Cheat Sheet: Frequency Domain Filtering}{Gonzalez \& Woods (4e), Sec.\ 4.1--4.11 \textbar{} \texttt{dip.frequency}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. 2-D DFT, Parseval \& Symmetry}
+\begin{formulabox}[2-D DFT / IDFT (Gonzalez Normalization)]
+$F(u,v) = \sum_{x,y} f(x,y) e^{-j2\pi(ux/M + vy/N)}$ \\
+$f(x,y) = \frac{1}{MN}\sum_{u,v} F(u,v) e^{j2\pi(ux/M + vy/N)}$ \\
+$F(0,0) = \sum_{x,y} f(x,y) = MN\,\bar{f}$ \quad (DC at center) \\
+$\sum |f|^2 = \frac{1}{MN}\sum |F|^2$ \quad (Parseval)
+\end{formulabox}
+\begin{itemize}
+  \item \textbf{Hermitian Symmetry ($f \in \Rbb$):} $F(u,v) = F^*(-u \bmod M, -v \bmod N)$. Real conjugate-symmetric $H \implies \max|\operatorname{Im}(g)| < 10^{-12}$.
+  \item \textbf{Jain Ch.\ 2/5:} DFT unitary basis diagonalizes block-circulant (BCCB) convolution matrices.
+\end{itemize}
+
+\section*{2. Convolution Theorem \& Padding}
+\begin{itemize}
+  \item \textbf{Wraparound Cure:} Unpadded $M{\times}N$ multiplication is circular! Pad $f$ and $k$ ($k_h{\times}k_w$) to $P \ge M+k_h-1$, $Q \ge N+k_w-1$ (default \code{2M x 2N}).
+  \item \textbf{Kernel OTF Alignment:} Roll odd kernel center $(k_h//2, k_w//2)$ to $(0, 0)$ via \code{np.roll} before \code{fft2} so \code{frequency_filter} matches \code{convolve2d(..., "zero")} to \code{1e-11}!
+  \item \textbf{Odd Grid Pitfall:} Build centered $D(u,v)$ via \code{fftshift(fftfreq(P, 1/P))} (NOT \code{arange(-P//2, P//2)}) to keep odd grids exact!
+\end{itemize}
+
+\columnbreak
+
+\section*{3. Lowpass, Highpass \& Emphasis}
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+\textbf{Type} & \textbf{Lowpass $H_{\text{LP}}(u,v)$} & \textbf{Ringing} \\
+\midrule
+Ideal & $\mathbf{1}\{D \le D_0\}$ & Severe (sinc) \\
+Butterworth & $1 / \bigl(1 + (D/D_0)^{2n}\bigr)$ & Mild ($n=2$) \\
+Gaussian & $\exp(-D^2 / (2 D_0^2))$ & \textbf{Zero} \\
+\bottomrule
+\end{tabularx}
+\begin{formulabox}[Complements, Emphasis \& Freq Laplacian]
+$H_{\text{HP}} = 1 - H_{\text{LP}}$ ($H_{\text{HP}}(0,0)=0 \implies$ zeros constants). \\
+$H_{\text{HFE}} = k_1 + k_2 H_{\text{HP}}$ ($k_1 \ge 0,\; k_2 > 0$; $H(0,0)=k_1$). \\
+$H_{\text{Lap}} = -4\pi^2 D(u,v)^2 \le 0$; subtract normalized response.
+\end{formulabox}
+
+\section*{4. Homomorphic, Notch \& Radix-2 FFT}
+\begin{theorybox}[Illumination--Reflectance, Notch \& Butterfly]
+\textbf{Homomorphic ($f = i \cdot r$):} $z = \ln(1+f) \to Z \cdot H_{\text{homo}} \to \exp(s)-1$:
+$H_{\text{homo}} = (\gamma_H-\gamma_L)\bigl(1 - e^{-c D^2/D_0^2}\bigr) + \gamma_L$ ($\gamma_L < 1$ compresses shadow light; $\gamma_H > 1$ sharpens reflectance; $\gamma_L=\gamma_H=1 \implies$ identity). \\[2pt]
+\textbf{Notch Reject:} $\prod_k (1 - H_{\text{LP}}(d_k^+))(1 - H_{\text{LP}}(d_k^-))$ wraps $(\pm u_k, \pm v_k)$ mod $(P, Q)$ across Nyquist borders. \\[2pt]
+\textbf{Radix-2 FFT ($N=2^m$):} $X[k]=E[k]+W_N^k O[k]$, $X[k+N/2]=E[k]-W_N^k O[k]$; IDFT $= \frac{1}{N}(\text{FFT}(X^*))^*$.
+\end{theorybox}
+
+\columnbreak
+
+\section*{5. \texttt{dip.frequency} Quick API}
+\begin{practicebox}[Exports (\texttt{src/dip/frequency.py})]
+\begin{itemize}
+  \item \textbf{Core DFT:} \code{padded_shape}, \code{frequency_distance_grid}, \code{fft2_centered}, \code{ifft2_centered}, \code{log_magnitude_spectrum}, \code{frequency_filter}, \code{spatial_kernel_to_otf}.
+  \item \textbf{LP / HP:} \code{ideal_lowpass}, \code{butterworth_lowpass}, \code{gaussian_lowpass}, \code{ideal_highpass}, \code{butterworth_highpass}, \code{gaussian_highpass}.
+  \item \textbf{Sharpen / Restore:} \code{high_frequency_emphasis}, \code{laplacian_freq_filter}, \code{sharpen_laplacian_freq}, \code{homomorphic_filter}, \code{notch_reject_filter}.
+  \item \textbf{1-D FFT:} \code{fft1d_radix2}, \code{ifft1d_radix2}.
+\end{itemize}
+\end{practicebox}
+
+\section*{6. \texttt{tests/test\_frequency.py} (7/7)}
+\begin{verifybox}[Verified Mathematical Invariants]
+(1) DC = \code{sum}, Parseval \code{1e-10}, IDFT \code{imag < 1e-12}; (2) even/odd grid \code{1e-11} equivalence vs.\ \code{convolve2d}; (3) wraparound artifact without pad; (4) $H_{\text{LP}}+H_{\text{HP}}=1$, const laws, ILPF overshoot $>$ 0.82 vs.\ GLPF $\le$ 0.800001; (5) homomorphic identity \& shadow reduction; (6) notch PSNR $+8\,\text{dB}$ gain; (7) Laplacian $\le 0$, HFE DC = $k_1$, radix-2 parity ($N=1..256$).
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_frequency.py -v
+make -C docs/latex ch04   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}

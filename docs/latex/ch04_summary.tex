@@ -1,0 +1,225 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 4: Filtering in the Frequency Domain}
+
+\begin{document}
+
+\dipbanner{Chapter 4: Filtering in the Frequency Domain}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 4.1--4.11 \textbar{} Companion: Jain Ch.\ 2 \& 5 (Circulant DFT) \textbar{} Module: \texttt{src/dip/frequency.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Chapter~4 transforms spatial filtering from local pixel neighborhoods into complex frequency eigenmodes via the 2-D Discrete Fourier Transform (DFT). By the Convolution Theorem, any linear shift-invariant (LSI) spatial operator diagonalizes into element-wise spectral multiplication, enabling $O(MN\log(MN))$ large-kernel convolutions, zero-ringing Gaussian lowpass/highpass filtering, separation of multiplicative illumination/reflectance gradients via homomorphic filtering, surgical removal of periodic moire interference via conjugate notch filters, and fast Cooley--Tukey radix-2 FFT computation.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item State the 2-D DFT/IDFT pair, Parseval energy scaling, DC spatial sum law, and conjugate symmetry for real images (including odd dimensions).
+  \item Prove how circular wraparound arises on $M \times N$ grids and eliminate it using $P \ge M + A - 1$, $Q \ge N + B - 1$ ($2M \times 2N$) zero-padding and circular origin shifting (\code{spatial_kernel_to_otf}).
+  \item Compare Ideal, Butterworth ($n \ge 1$), and Gaussian lowpass/highpass transfer functions on Gibbs ringing vs.\ edge roll-off, plus High-Frequency Emphasis and frequency-domain Laplacian sharpening.
+  \item Derive log-domain homomorphic filtering ($f = i \cdot r$) and conjugate-symmetric periodic notch rejection.
+  \item Implement Cooley--Tukey 1-D radix-2 FFT / IDFT duality and verify all 7 invariants in \code{tests/test_frequency.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 4.1--4.11 \& Jain Ch.\ 2, 5)}
+
+\subsection{The 2-D DFT Pair, Parseval Energy \& Hermitian Symmetry (Sec.\ 4.5--4.6)}
+
+Following Gonzalez \& Woods (all normalization $1/(MN)$ placed on the inverse transform):
+
+\begin{formulabox}[2-D DFT, IDFT, DC Law \& Parseval Energy Conservation]
+\[
+  F(u, v) = \sum_{x=0}^{M-1}\sum_{y=0}^{N-1} f(x, y)\,e^{-j2\pi\left(\frac{ux}{M} + \frac{vy}{N}\right)}, \qquad
+  f(x, y) = \frac{1}{MN}\sum_{u=0}^{M-1}\sum_{v=0}^{N-1} F(u, v)\,e^{j2\pi\left(\frac{ux}{M} + \frac{vy}{N}\right)}.
+\]
+\begin{itemize}
+  \item \textbf{DC Value:} $F(0, 0) = \sum_{x, y} f(x, y) = MN \cdot \bar{f}$ (located at centered index $(M//2, N//2)$ after \code{fftshift}).
+  \item \textbf{Parseval's Theorem:} $\sum_{x=0}^{M-1}\sum_{y=0}^{N-1} |f(x, y)|^2 = \dfrac{1}{MN}\sum_{u=0}^{M-1}\sum_{v=0}^{N-1} |F(u, v)|^2$.
+  \item \textbf{Hermitian Symmetry (Real $f \in \Rbb^{M\times N}$):} $F(u, v) = F^*(-u \bmod M,\; -v \bmod N)$. Consequently, multiplying $F$ by any real conjugate-symmetric $H(u, v)$ yields purely real spatial output ($\max|\operatorname{Im}(g)| \approx 0$).
+  \item \textbf{Companion Theory (Jain Ch.\ 2 \& 5):} 2-D DFT unitary vectors form the exact eigenvectors of block-circulant-with-circulant-blocks (BCCB) linear convolution matrices, converting matrix-vector convolution into scalar spectral eigenvalues $H(u, v)$.
+\end{itemize}
+\end{formulabox}
+
+\subsection{Convolution Theorem \& Wraparound Elimination (Sec.\ 4.6--4.7)}
+
+Multiplying two unpadded $M \times N$ DFTs computes \emph{circular} convolution ($f \star_{\text{circ}} h$), wrapping bright right-border objects onto dark left borders.
+
+\begin{formulabox}[Exact Linear Convolution Padding \& OTF Origin Alignment]
+To convolve $f$ of size $M \times N$ with kernel $k$ of size $k_h \times k_w$ without wraparound overlap, zero-pad both arrays to:
+\[
+  P \ge M + k_h - 1, \qquad Q \ge N + k_w - 1 \qquad (\text{standard choice: } P = 2M,\; Q = 2N).
+\]
+Place $k$ in the top-left corner of a $P \times Q$ zero canvas, circularly roll its center $(k_h//2, k_w//2)$ to index $(0, 0)$ via \code{np.roll}, take \code{fft2}, multiply element-wise with zero-padded $F(u, v)$, take $\operatorname{Re}(\text{ifft2})$, and crop back to $[:M, :N]$.
+\end{formulabox}
+
+\emph{Zero-Padding Boundary Effect Note:} Because padding surrounds the image with $0.0$, lowpass filtering a padded constant field (e.g., $0.45$) preserves $0.45$ deep in the interior while rolling off smoothly toward $0$ near outer borders; unpadded filtering keeps constant $0.45$ exact everywhere.
+
+\subsection{Lowpass, Highpass, Ringing \& High-Frequency Emphasis (Sec.\ 4.8--4.9)}
+
+Let $D(u, v) = \sqrt{u^2 + v^2}$ denote Euclidean distance from the centered DC origin, with cutoff radius $D_0 > 0$:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l X X@{}}
+\toprule
+Filter Family & Lowpass Transfer Function $H_{\text{LP}}(u, v)$ & Spatial Ringing \& Behavior \\
+\midrule
+Ideal (ILPF) & $\mathbf{1}\{D(u, v) \le D_0\}$ & Sharp step cutoff $\implies$ wide oscillatory $J_1(r)/r$ sinc sidelobes $\implies$ pronounced \emph{Gibbs ringing} beyond $[0, 1]$ near edges. \\
+Butterworth (BLPF) & $\dfrac{1}{1 + \left(D(u, v) / D_0\right)^{2n}}$ \quad ($n \ge 1$) & Half-power gain $H(D_0) = 0.5$; $n=1$ has no ringing, $n=2$ balances selectivity \& gentle transition, $n\to\infty$ approaches ILPF. \\
+Gaussian (GLPF) & $\exp\!\left(-\dfrac{D(u, v)^2}{2 D_0^2}\right)$ & Strictly positive everywhere $\implies$ spatial kernel is also Gaussian $\implies$ \emph{zero ringing overshoot}. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{formulabox}[Complementary Highpass \& High-Frequency Emphasis]
+Every symmetric lowpass filter induces a zero-DC complementary highpass filter:
+\[
+  H_{\text{HP}}(u, v) = 1 - H_{\text{LP}}(u, v), \qquad H_{\text{HP}}(0, 0) = 0 \implies \text{zeros flat constants}.
+\]
+To sharpen edges without erasing background gray tones, add back an offset DC fraction via \textbf{High-Frequency Emphasis} (Gonzalez Eq.~4-133, $k_1 \ge 0,\; k_2 > 0$):
+\[
+  H_{\text{HFE}}(u, v) = k_1 + k_2\,H_{\text{HP}}(u, v), \qquad H_{\text{HFE}}(0, 0) = k_1.
+\]
+\end{formulabox}
+
+\subsection{Frequency Laplacian \& Homomorphic Filtering (Sec.\ 4.9)}
+
+\begin{formulabox}[Frequency Laplacian \& Homomorphic Log-Domain Separation]
+\textbf{1. Frequency-Domain Laplacian:} Using DFT differentiation $\mathcal{F}\{\nabla^2 f\} = -4\pi^2 D(u, v)^2 F(u, v)$:
+\[
+  H_{\text{Lap}}(u, v) = -4\pi^2 D(u, v)^2 \le 0, \qquad
+  g(x, y) = \operatorname{clip}\!\left(f(x, y) - \frac{\nabla^2 f(x, y)}{\max_{u,v}|\nabla^2 f(u,v)|},\; 0,\; 1\right).
+\]
+
+\textbf{2. Homomorphic Filtering (Eq.\ 4-147):} Since physical scenes obey $f(x, y) = i(x, y)\,r(x, y)$ (low-frequency multiplicative illumination $i$ $\times$ high-frequency surface reflectance $r$), log mapping converts the product into an additive sum $z = \ln(1 + f) \approx \ln i + \ln r$. Filtering $Z(u, v)$ by
+\[
+  H_{\text{homo}}(u, v) = (\gamma_H - \gamma_L)\left(1 - \exp\!\left(-c\,\frac{D(u, v)^2}{D_0^2}\right)\right) + \gamma_L
+\]
+and inverting via $\exp(\cdot) - 1$ simultaneously compresses shadow illumination gradients ($\gamma_L < 1$, e.g., $0.4$) while amplifying fine edge reflectance ($\gamma_H > 1$, e.g., $2.0$). Setting $\gamma_L = \gamma_H = 1.0$ yields $H_{\text{homo}} \equiv 1$ (exact identity).
+\end{formulabox}
+
+\subsection{Periodic Notch Rejection \& Cooley--Tukey Radix-2 FFT (Sec.\ 4.10--4.11)}
+
+\begin{formulabox}[Conjugate-Symmetric Notch Filter \& Radix-2 FFT Duality]
+\textbf{1. Notch Reject Filter (Eqs.\ 4-151..154):} Eliminates localized sinusoidal moire peaks at frequency offsets $\{(u_k, v_k)\}_{k=1}^Q$ together with their conjugate twins $\{(-u_k, -v_k)\}$:
+\[
+  H_{\text{NR}}(u, v) = \prod_{k=1}^Q \Bigl[1 - H_{\text{LP},k}\bigl(d_k^+(u, v)\bigr)\Bigr]\Bigl[1 - H_{\text{LP},k}\bigl(d_k^-(u, v)\bigr)\Bigr],
+\]
+where periodic distance $d_k^\pm$ wraps offsets modulo $(P, Q)$ across Nyquist borders to preserve real symmetry.
+
+\textbf{2. Cooley--Tukey Radix-2 FFT ($N = 2^m$):} Decomposing $x$ into even $E[k]$ and odd $O[k]$ half-length DFTs reduces $O(N^2)$ direct DFT cost to $O(N\log_2 N)$ via butterfly twiddles $W_N^k = e^{-j2\pi k/N}$:
+\[
+  X[k] = E[k] + W_N^k O[k], \qquad X[k + N/2] = E[k] - W_N^k O[k], \qquad 0 \le k < N/2,
+\]
+with inverse FFT via conjugation duality: $\text{IDFT}(X) = \frac{1}{N}\bigl(\text{FFT}(X^*)\bigr)^*$.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 4 Visual Experiments (\texttt{ch04\_wraparound\_and\_ringing.png})]
+Generated cleanly via \code{experiments/ch04_frequency_filtering.ipynb}: illustrates (1) unpadded wraparound bleed vs.\ $2M\times 2N$ linear equivalence, (2) ILPF Gibbs ringing vs.\ Butterworth ($n=2$) vs.\ zero-ringing Gaussian LPF, (3) conjugate notch rejection removing sinusoidal moire stripes, and (4) homomorphic flattening of severe lighting gradients.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch04_wraparound_and_ringing.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Symmetry Safeguards}
+
+\begin{pitfallbox}[Four Critical Frequency-Domain Implementation Traps]
+\begin{enumerate}
+  \item \textbf{Centered Grid Coordinate Symmetry on Odd Sizes:} Constructing frequency grids naively via \code{np.arange(-P//2, P//2)} breaks exact Hermitian symmetry on odd dimensions such as $(63, 65)$, leaving large non-zero imaginary parts after \code{ifft2}. Using \code{np.fft.fftshift(np.fft.fftfreq(P, d=1.0/P))} maps DC identically to $0$ on even AND odd sizes, holding $\max|\operatorname{Im}(g)| < 10^{-12}$.
+  \item \textbf{Notch Wrapping at Nyquist Borders:} On an even $P \times Q$ rectangle, the Nyquist index $-P/2$ has no $+P/2$ mirror inside linear coordinates. Wrapping differences via \code{np.mod(uu +- uk + P/2, P) - P/2} preserves exact conjugate pairing everywhere.
+  \item \textbf{Missing Spatial Origin Roll in OTF Conversion:} Zero-padding a $k_h \times k_w$ kernel directly in top-left corner shifts the result by $(k_h//2, k_w//2)$ pixels! Rolling by \code{(-(kh//2), -(kw//2))} aligns the origin at $[0, 0]$, yielding exact \code{1e-11} parity with \code{dip.spatial.convolve2d(..., padding="zero")}.
+  \item \textbf{Log Singularity Near Zero Intensity:} Homomorphic transforms using naive \code{np.log(img)} fail at black $0.0$ pixels; \code{np.log1p(np.maximum(img, 0.0))} + \code{np.expm1} guarantee smooth invertibility and exact identity when $\gamma_L = \gamma_H = 1$.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/frequency.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function / Type} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{padded_shape(shape)} & Returns $(2M, 2N)$ padding shape for positive $(M, N)$. \\
+\code{frequency_distance_grid(shape)} & Centered Euclidean $D(u, v)$ preserving exact Hermitian symmetry via \code{fftfreq}. \\
+\code{fft2_centered(img, *, padded=False)}, \code{ifft2_centered(spec)} & Centered 2-D DFT (optional $2M\times 2N$ zero-pad) and inverse centered 2-D DFT. \\
+\code{log_magnitude_spectrum(spec)} & Display-normalized $\ln(1 + |F(u,v)|) \in [0, 1]$. \\
+\code{frequency_filter(img, H, *, pad=True, return_imaginary_max=False)} & Applies centered transfer function $H(u,v)$ on padded $(2M, 2N)$ or unpadded $(M, N)$ grids; crops real part to $[:M,:N]$ and optionally diagnoses symmetry violation. \\
+\code{spatial_kernel_to_otf(k, out_shape, *, centered=True)} & Circularly rolls odd kernel center to $(0, 0)$, zero-pads to \code{out_shape}, and returns centered or uncentered complex OTF. \\
+\code{ideal_lowpass}, \code{butterworth_lowpass}, \code{gaussian_lowpass} & Radial LPFs (\code{cutoff > 0}, Butterworth \code{order >= 1}). \\
+\code{ideal_highpass}, \code{butterworth_highpass}, \code{gaussian_highpass} & Exact $1 - H_{\text{LP}}$ highpass complements. \\
+\code{high_frequency_emphasis(hp, *, k1=0.5, k2=0.75)} & Returns $k_1 + k_2 H_{\text{HP}}$ (\code{k1 >= 0, k2 > 0}). \\
+\code{laplacian_freq_filter(shape)}, \code{sharpen_laplacian_freq(img, *, pad=True)} & Generates $-4\pi^2 D^2$ filter and sharpens normalized spatial inputs. \\
+\code{homomorphic_filter(img, *, gamma_l=0.4, gamma_h=2.0, c=1.0, cutoff=30.0, pad=True)} & Log-domain $i \cdot r$ filtering via \code{log1p} / \code{expm1} (requires \code{cutoff > 0, c > 0}). \\
+\code{notch_reject_filter(shape, centers, radii, *, kind="butterworth", order=2)} & Builds periodic conjugate-symmetric product notch rejector over $(\pm u_k, \pm v_k)$. \\
+\code{fft1d_radix2(sig)}, \code{ifft1d_radix2(spec)} & Recursive Cooley--Tukey radix-2 1-D FFT/IFFT for length $N = 2^m$ (\code{ValueError} otherwise). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Spatial-vs-frequency equivalence, periodic notch rejection, and radix-2 FFT verification.}]
+import numpy as np
+from dip.frequency import (
+    fft1d_radix2, frequency_filter, notch_reject_filter,
+    padded_shape, spatial_kernel_to_otf,
+)
+from dip.spatial import convolve2d, gaussian_kernel
+from dip.utils import make_step_edge
+
+# 1. Exact equivalence between 2M x 2N zero-padded frequency filtering & spatial convolve2d
+img = make_step_edge(64, low=0.2, high=0.8)
+gk = gaussian_kernel(size=7, sigma=1.4)
+otf = spatial_kernel_to_otf(gk, padded_shape(img.shape), centered=True)
+freq_out, imag_max = frequency_filter(img, otf, pad=True, return_imaginary_max=True)
+assert imag_max < 1e-12 and np.allclose(freq_out, convolve2d(img, gk, padding="zero"), atol=1e-11)
+
+# 2. Remove sinusoidal interference at (+-14, +-9) frequency bins
+rr, cc = np.indices(img.shape, dtype=np.float64)
+noisy = img + 0.2 * np.cos(2.0 * np.pi * (14.0 * rr / 64.0 + 9.0 * cc / 64.0))
+h_nr = notch_reject_filter(img.shape, centers=[(14.0, 9.0)], radii=4.0, kind="butterworth", order=3)
+clean_est = frequency_filter(noisy, h_nr, pad=False)
+
+# 3. Verify 1-D Cooley-Tukey FFT against NumPy
+sig = np.random.default_rng(7).normal(size=64) + 1j * np.zeros(64)
+assert np.allclose(fft1d_radix2(sig), np.fft.fft(sig), atol=1e-11)
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_frequency.py})}
+
+\begin{verifybox}[Chapter 4 Automated Unit Test Suite (7/7 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_dft_parseval_dc_and_roundtrip_invariants}: Confirms centered DC equals \code{img.sum()}, Parseval conservation $\sum |f|^2 = \frac{1}{MN}\sum |F|^2$ (\code{1e-10}), zero imaginary residual on IDFT (\code{1e-12}), and normalized $[0, 1]$ log spectrum.
+  \item \code{test_spatial_vs_frequency_convolution_and_odd_dimension_symmetry}: Verifies \code{1e-11} equivalence between \code{frequency_filter(..., pad=True)} + \code{spatial_kernel_to_otf} and \code{convolve2d(..., padding="zero")} on even $(64, 64)$ and odd $(63, 65)$ asymmetric kernels, plus \code{< 1e-12} imaginary residual on odd unpadded grids.
+  \item \code{test_unpadded_filtering_causes_wraparound_error_near_borders}: Shows unpadded filtering leaks right-edge strip energy across column \code{0} (\code{> 0.05}), whereas $2M \times 2N$ padding keeps column \code{0} identically \code{0.0} (\code{1e-12}).
+  \item \code{test_lp_hp_complements_constant_invariance_and_ideal_ringing}: Checks $H_{\text{LP}} + H_{\text{HP}} = 1$ (\code{1e-15}), constant-field unpadded LPF/HPF invariants, padded border roll-off, and ILPF Gibbs overshoot (\code{> 0.82}) vs.\ Gaussian bounded output (\code{<= 0.800001}).
+  \item \code{test_homomorphic_identity_and_illumination_compression}: Confirms exact \code{1e-12} identity at $\gamma_L=\gamma_H=1$ and left-vs-right shadow gap reduction under multiplicative shading.
+  \item \code{test_notch_reject_removes_periodic_sinusoidal_interference}: Shows conjugate Butterworth notch filter suppresses sinusoidal noise and increases PSNR by $> 8\,\text{dB}$ with $< 10^{-12}$ imaginary residual.
+  \item \code{test_laplacian_high_emphasis_and_radix2_fft_parity}: Verifies $H_{\text{Lap}} \le 0$ with $H_{\text{Lap}}(\text{DC})=0$, edge slope recovery after sharpening, $H_{\text{HFE}}(\text{DC}) = k_1$, exact \code{1e-11} parity of \code{fft1d_radix2}/\code{ifft1d_radix2} for $N \in \{1, 2, 8, 64, 256\}$, and \code{ValueError} on non-power-of-two length ($12$).
+\end{enumerate}
+Command: \code{pytest tests/test_frequency.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Parseval Normalization:} If a $128 \times 256$ grayscale image has total pixel energy $\sum |f(x,y)|^2 = 500$, what is $\sum |F(u,v)|^2$ under Gonzalez \& Woods DFT scaling?
+  \\ \emph{Answer:} By Parseval's theorem $\sum |f|^2 = \frac{1}{MN}\sum |F|^2$, so $\sum |F|^2 = (128 \cdot 256) \times 500 = 32{,}768 \times 500 = 16{,}384{,}000$.
+
+  \item \textbf{Zero-Padding Dimensions:} What is the minimum grid size $(P, Q)$ required to convolve a $100 \times 120$ image with a $15 \times 15$ spatial kernel in the DFT domain without circular wraparound?
+  \\ \emph{Answer:} Minimum linear support is $P \ge 100 + 15 - 1 = 114$ and $Q \ge 120 + 15 - 1 = 134$ (in practice, \code{padded_shape} picks $(200, 240)$ or the next power-of-two friendly size above $(114, 134)$).
+
+  \item \textbf{Why Gaussian Eliminates Ringing:} Why does Ideal Lowpass Filtering overshoot a $[0.2, 0.8]$ step edge above $0.82$, whereas Gaussian Lowpass Filtering stays bounded within $[0.2, 0.8]$?
+  \\ \emph{Answer:} Discontinuous brick-wall cutoff in frequency transforms back into a sign-oscillating sinc/Bessel impulse response with negative lobes (Gibbs phenomenon). The inverse Fourier transform of a Gaussian is another strictly nonnegative Gaussian, acting as a convex weighted average that never overshoots.
+
+  \item \textbf{Homomorphic Parameters:} How do $\gamma_L$ and $\gamma_H$ affect an unevenly lit scene $f = i \cdot r$, and why does $\gamma_L = \gamma_H = 1$ restore $f$ identically?
+  \\ \emph{Answer:} Slow illumination gradients sit at low $D(u,v)$, weighted by $\gamma_L < 1$ to compress dynamic range shadows; sharp surface details sit at high $D(u,v)$, boosted by $\gamma_H > 1$. When $\gamma_L = \gamma_H = 1$, $H_{\text{homo}}(u,v) \equiv 1$, leaving $z = \ln(1+f)$ untouched so $\exp(z)-1 = f$.
+
+  \item \textbf{Notch Conjugate Requirement:} What fails if you zero out only a single asymmetric frequency notch $(+14, +9)$ without its negative twin $(-14, -9)$?
+  \\ \emph{Answer:} Zeroing $(+14, +9)$ alone breaks Hermitian conjugate symmetry $F(u,v) = F^*(-u, -v)$, introducing large nonzero imaginary artifacts in \code{ifft2_centered} and failing to cancel both complex exponentials forming the real cosine interference!
+\end{enumerate}
+
+\end{document}
