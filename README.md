@@ -1,5 +1,11 @@
 # dip-python-lab
 
+[![CI](https://github.com/wasimhezam/dip-python-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/wasimhezam/dip-python-lab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wasimhezam/dip-python-lab?display_name=tag)](https://github.com/wasimhezam/dip-python-lab/releases)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
 Clean-room Python 3.11+ implementations, invariant test suites, and reproducible visual benchmarks for Master's **Digital Image Processing** based on Rafael C. Gonzalez & Richard E. Woods (*Digital Image Processing*, 4th Edition, 2018).
 
 > **Open-Source Design Choice:** Built strictly with open-source Python (`NumPy`, `SciPy`, `scikit-image`, `OpenCV`, `PyWavelets`, `scikit-learn`, `PyTorch`, `Matplotlib`) to avoid proprietary runtime/toolbox licensing lock-in and guarantee full reproducibility.
@@ -14,6 +20,10 @@ dip-python-lab/
 ├── environment.yml             # Reproducible conda environment (name: dip)
 ├── LICENSE                     # MIT License (code only)
 ├── ATTRIBUTION.md              # Scholarly citations & clean-room copyright policy
+├── CHANGELOG.md                # Release history & 12-chapter milestones
+├── CITATION.cff                # GitHub citation metadata ("Cite this repository")
+├── Dockerfile                  # Reproducible OCI container image for GHCR Packages
+├── .github/workflows/          # GitHub Actions CI, Release & GHCR package automation
 ├── docs/                       # Roadmap & MATLAB-to-Python translation guardrails
 ├── src/dip/                    # From-scratch NumPy/SciPy modules organized by chapter
 │   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
@@ -99,23 +109,29 @@ See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter speci
 ## Quickstart (Miniconda + VS Code)
 
 ```bash
-# 1. Create and activate the isolated conda environment
+# Option A: Create and activate the isolated conda environment
 conda env create -f environment.yml
 conda activate dip
 
-# 2. (Optional, for Chapter 12 Deep Learning) Install CPU PyTorch
+# (Optional, for Chapter 12 Deep Learning) Install CPU PyTorch
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-# 3. Register the Jupyter kernel for VS Code / JupyterLab
+# Register the Jupyter kernel for VS Code / JupyterLab
 python -m ipykernel install --user --name dip --display-name "Python (dip)"
 
-# 4. Verify package, unit tests, format, and linter
+# Option B: Direct pip install from GitHub Release tag (core package or [dl])
+pip install "dip-python-lab @ git+https://github.com/wasimhezam/dip-python-lab.git@v1.0.0"
+
+# Option C: Pull pre-built container package (GitHub Packages / GHCR)
+docker pull ghcr.io/wasimhezam/dip-python-lab:latest
+
+# Verify package, all 73 unit tests, formatting, and linter
 pytest
 ruff format --check src tests
 ruff check src tests
 ```
 
-Open the repository folder directly in VS Code (`code .`). Workspace settings in `.vscode/settings.json` pre-configure the `dip` interpreter, `pytest` test discovery, Jupyter notebooks, and Ruff formatting on save.
+Open the repository folder directly in VS Code (`code .`). Workspace settings in `.vscode/settings.json` pre-configure the `dip` interpreter, `pytest` test discovery, Jupyter notebooks, and Ruff formatting on save. See [CHANGELOG.md](CHANGELOG.md) for release notes and [CITATION.cff](CITATION.cff) for citation metadata.
 
 ---
 

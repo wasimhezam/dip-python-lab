@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+title: "dip-python-lab: Clean-Room Python Laboratory for Digital Image Processing"
+message: "If you use this software or benchmark suite in academic work, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: Hezam
+    given-names: Wasim
+repository-code: "https://github.com/wasimhezam/dip-python-lab"
+url: "https://github.com/wasimhezam/dip-python-lab"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-14"
+keywords:
+  - digital-image-processing
+  - computer-vision
+  - image-restoration
+  - image-segmentation
+  - feature-extraction
+  - pattern-classification
+  - gonzalez-woods
+  - python
+references:
+  - type: book
+    title: "Digital Image Processing"
+    edition: "4th Edition"
+    year: 2018
+    publisher:
+      name: "Pearson Education"
+    authors:
+      - family-names: Gonzalez
+        given-names: Rafael C.
+      - family-names: Woods
+        given-names: Richard E.

@@ -1,16 +1,36 @@
 [build-system]
-requires = ["setuptools>=69.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dip-python-lab"
-version = "0.1.0"
+version = "1.0.0"
 description = "Clean-room Python implementations, invariant tests, and visual benchmarks for Master's Digital Image Processing."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [
     { name = "Wasim Hezam" },
+]
+keywords = [
+    "digital-image-processing",
+    "computer-vision",
+    "gonzalez-woods",
+    "fft",
+    "wavelets",
+    "morphological-image-processing",
+    "image-segmentation",
+    "feature-extraction",
+    "pattern-classification",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
     "numpy>=1.26",
@@ -35,6 +55,12 @@ dev = [
     "jupyterlab>=4.1",
     "ipykernel>=6.29",
 ]
+
+[project.urls]
+Homepage = "https://github.com/wasimhezam/dip-python-lab"
+Repository = "https://github.com/wasimhezam/dip-python-lab"
+Issues = "https://github.com/wasimhezam/dip-python-lab/issues"
+Changelog = "https://github.com/wasimhezam/dip-python-lab/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

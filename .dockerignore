@@ -1,0 +1,12 @@
+.git
+.github
+.pytest_cache
+.ruff_cache
+.vscode
+__pycache__
+*.pyc
+*.pyo
+dist
+build
+*.egg-info
+experiments/figures
