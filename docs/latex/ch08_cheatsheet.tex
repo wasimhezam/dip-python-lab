@@ -1,0 +1,68 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 8 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 8 Cheat Sheet: Compression \& Watermarking}{Gonzalez \& Woods (4e), Sec.\ 8.1--8.12 \textbar{} \texttt{dip.compression}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Entropy, Redundancy \& Metrics}
+\begin{formulabox}[Shannon Entropy \& Ratios (Eqs.\ 8-1, 8-2, 8-7)]
+$H = -\sum_{k=0}^{L-1} p_k \log_2 p_k$, \quad $C_R = \frac{n_1}{n_2}$, \quad $R_D = 1 - \frac{1}{C_R}$.
+\end{formulabox}
+\begin{itemize}
+  \item \textbf{3 Redundancies:} Coding (Huffman), Spatial/Inter-pixel (DPCM / transforms), Psychovisual (lossy JPEG/wavelet quantization).
+  \item \textbf{Huffman Prefix Bound:} No code is prefix of another $\implies H \le L_{\text{avg}} < H + 1$. Const array ($H=0$) maps to \code{"0"}.
+  \item \textbf{RLE \& LZW:} RLE pairs \code{(val, count)}; Welch LZW seeds \code{0..255} and handles \code{k == next_code} via \code{w + (w[0],)}.
+\end{itemize}
+
+\section*{2. Closed-Loop DPCM Predictive Coding}
+\begin{formulabox}[Drift-Free Quantized Feedback Loop]
+$e_{r,c} = f_{r,c} - \hat{p}_{r,c}$, \;\; $q_{r,c}=\operatorname{round}(e_{r,c}/\Delta)$, \;\; $\hat{f}_{r,c}=\operatorname{clip}(\hat{p}_{r,c}+q_{r,c}\Delta, 0, 255)$.
+\end{formulabox}
+Both encoder \& decoder predict from $\hat{f}$ (\code{quant_step=1} is bit-exact lossless and drops $H$ by $>1.5$ bpp!).
+
+\columnbreak
+
+\section*{3. Baseline JPEG vs.\ Wavelet Coding}
+\begin{theorybox}[$8 \times 8$ DCT Codec Pipeline \& T.81 Scaling]
+Edge pad to mult.\ of 8 $\to$ shift $-128$ $\to$ $8{\times}8$ DCT $\to$ divide/round by $Q_q$:
+$s(q) = \tfrac{5000}{q}$ ($q<50$) else $200-2q$, \quad $Q_q = \operatorname{clip}(\lfloor\tfrac{Q_{50}s+50}{100}\rfloor,1,255)$. \\
+Zigzag scan (\code{0,1,8..63}) concentrates trailing zeros $\to$ DC DPCM + AC \code{(zeros, val)} + EOB \code{(0,0)}. Low $q$ ($q=10$) produces visible $8$-pixel blocking seams; 3-level quantized Haar DWT avoids block boundaries!
+\end{theorybox}
+
+\section*{4. Fragile vs.\ Robust Watermarking}
+\begin{itemize}
+  \item \textbf{Fragile LSB:} \code{(img \& 0xFE) | bit}; flips flag tampering at exact \code{(r,c)}; PSNR $\ge 48.13\,\text{dB}$.
+  \item \textbf{Robust Mid-Band DCT:} Adds bipolar seeded sequence $\alpha s_k \in \{\pm\alpha\}$ to \code{(3,2)} \& \code{(2,3)} of $8{\times}8$ blocks; verified by zero-mean Pearson corr $\rho > 0.5$ even after JPEG $q=50$.
+\end{itemize}
+
+\columnbreak
+
+\section*{5. \texttt{dip.compression} API (20 Exports)}
+\begin{practicebox}[Grouped Exports (\texttt{src/dip/compression.py})]
+\begin{itemize}
+  \item \textbf{Entropy \& Huffman:} \code{symbol_entropy}, \code{image_entropy}, \code{compression_metrics}, \code{huffman_codebook}, \code{is_prefix_free}, \code{average_code_length}, \code{huffman_encode}, \code{huffman_decode}.
+  \item \textbf{Dict / DPCM:} \code{rle_encode}, \code{rle_decode}, \code{lzw_encode}, \code{lzw_decode}, \code{dpcm_encode}, \code{dpcm_decode}.
+  \item \textbf{Lossy Codecs:} \code{JPEG_LUMINANCE_Q50}, \code{jpeg_quantization_matrix}, \code{zigzag_indices}, \code{jpeg_like_compress}, \code{jpeg_like_decompress}, \code{wavelet_compress_quantized}.
+  \item \textbf{Watermark:} \code{embed_dct_watermark}, \code{detect_dct_watermark}, \code{embed_lsb_watermark}, \code{extract_lsb_watermark}.
+\end{itemize}
+\end{practicebox}
+
+\section*{6. \texttt{tests/test\_compression.py} (5/5)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) Single-symbol $H=0$, $[0.4..0.1] \implies 1.9$, prefix \& Shannon bounds; (2) lossless RLE/LZW roundtrip; (3) lossless DPCM ($-1.5$ bpp) \& $\Delta=8$ PSNR $>38\,\text{dB}$; (4) JPEG monotonicity, $q=10$ blocking $>1.4{\times}$, odd shape, PIL benchmark; (5) wavelet R-D, JPEG-robust DCT ($>0.5$), fragile LSB check.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_compression.py -v
+make -C docs/latex ch08   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}

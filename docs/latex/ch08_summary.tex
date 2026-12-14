@@ -1,0 +1,185 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 8: Image Compression \& Watermarking}
+
+\begin{document}
+
+\dipbanner{Chapter 8: Image Compression \& Watermarking}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 8.1--8.12 \textbar{} Companion: Jain Ch.\ 11 (Rate--Distortion / DPCM) \textbar{} Module: \texttt{src/dip/compression.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Chapter~8 exploits the three fundamental forms of image redundancy---\emph{coding}, \emph{inter-pixel spatial}, and \emph{psychovisual}---to shrink storage/bandwidth requirements both losslessly and lossily along smooth Rate--Distortion curves, and embeds invisible authentication or copyright signatures via \emph{digital watermarking}.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Quantify first-order Shannon entropy $H$, compression ratio $C_R$, relative data redundancy $R_D$, and the prefix-free Huffman bound $H \le L_{\text{avg}} < H + 1$.
+  \item Implement Run-Length Encoding (RLE) and Welch LZW dictionary compression (including the \code{KwKwK} self-referential decoder case).
+  \item Build closed-loop causal DPCM encoders/decoders (\code{"left"}/\code{"top"}) proving why quantization inside the feedback loop eliminates drift error.
+  \item Trace every stage of a Baseline JPEG-like $8 \times 8$ DCT codec (level shift, T.81 $Q_{50}$ scaling, zigzag ordering, DC DPCM + AC \code{(zeros, val)} EOB coding) vs.\ quantized multi-scale Haar wavelet coding, highlighting blocking artifacts vs.\ rate--distortion trade-offs.
+  \item Contrast fragile spatial LSB tamper-detection watermarks with robust mid-band spread-spectrum DCT correlation watermarks surviving lossy JPEG compression.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 8.1--8.12 \& Jain Ch.\ 11)}
+
+\subsection{Three Redundancies, Entropy \& Compression Metrics (Sec.\ 8.1)}
+
+\begin{formulabox}[Shannon Entropy, Compression Ratio \& Redundancy]
+For discrete symbols with probabilities $\{p_k\}_{k=0}^{L-1}$ ($\sum p_k = 1$):
+\[
+  H = -\sum_{k=0}^{L-1} p_k \log_2(p_k) \;\; [\text{bits/symbol}], \qquad
+  C_R = \frac{n_1}{n_2}, \qquad
+  R_D = 1 - \frac{1}{C_R}.
+\]
+\begin{enumerate}
+  \item \textbf{Coding Redundancy:} Fixed 8-bit words waste bits on non-uniform histograms ($H < 8$); cured by variable-length prefix codes (Huffman).
+  \item \textbf{Spatial Redundancy:} Neighboring pixels correlate strongly ($r_{x} \approx r_{x-1}$); removed losslessly via DPCM residuals or transform decorrelation.
+  \item \textbf{Psychovisual Redundancy:} Human vision tolerates coarser high-frequency quantization; exploited lossily by JPEG table $Q_{50}$ scaling and wavelet step quantization.
+\end{enumerate}
+\end{formulabox}
+
+\subsection{Huffman Coding, RLE \& LZW Dictionary Compression (Sec.\ 8.2--8.5)}
+
+\begin{itemize}
+  \item \textbf{Huffman Coding (Optimal Variable-Length Prefix Code):} Builds a binary tree greedily from lowest-probability leaves via a min-heap (\code{heapq}). Prefix-freeness (\emph{no codeword is a prefix of another}) guarantees instantaneous unambiguous decoding via trie traversal, achieving average codeword length bounded by:
+  \[
+    H \;\le\; L_{\text{avg}} = \sum_{k} p_k \ell_k \;<\; H + 1.
+  \]
+  Constant single-symbol images yield $H = 0$ and assign valid trivial code \code{"0"}.
+  \item \textbf{Run-Length Encoding (RLE):} Stores flat runs \code{(value, count)} identically; achieves high compaction on binary CAD masks and quantized zero-sparse wavelet/DCT subbands.
+  \item \textbf{Welch LZW Compression:} Initializes dictionary codes $0..255$ for single bytes and allocates new phrase codes $256, 257, \dots$ on the fly during one pass without transmitting the phrase table! During decoding, if code $k$ equals \code{next_code} before its table insertion (the \code{KwKwK} overlap pattern), the decoder recovers exact phrase $w + (w[0],)$ deterministically.
+\end{itemize}
+
+\subsection{Closed-Loop Causal DPCM Predictive Coding (Sec.\ 8.9 \& Jain Ch.\ 11)}
+
+\begin{formulabox}[Closed-Loop DPCM Encoder / Decoder Law]
+Predicting causal neighbor $\hat{p}_{r,c}$ from \emph{reconstructed} pixels $\hat{f}$ guarantees zero quantization drift:
+\[
+  e_{r, c} = f_{r, c} - \hat{p}_{r, c}, \qquad
+  q_{r, c} = \operatorname{round}\!\left(\frac{e_{r, c}}{\Delta}\right), \qquad
+  \hat{f}_{r, c} = \operatorname{clip}\!\left(\hat{p}_{r, c} + q_{r, c}\,\Delta,\; 0,\; 255\right).
+\]
+At $\Delta = 1$ (no quantization), $\hat{f}_{r, c} = f_{r, c}$ is bit-exact lossless while sharply peaking pixel residual histograms around $0$ (dropping image entropy by $> 1.5$ bits/pixel).
+\end{formulabox}
+
+\subsection{JPEG-Like $8 \times 8$ DCT vs.\ Wavelet Coding (Sec.\ 8.10--8.11)}
+
+A Baseline JPEG pipeline trades controllable bits-per-pixel (bpp) against PSNR via six steps:
+(1) edge-pad image to multiples of 8, (2) level-shift $-128.0$, (3) apply $8 \times 8$ orthonormal DCT-II, (4) divide \& round by quality-scaled luminance quantization table:
+\[
+  s(q) = \begin{cases} 5000 / q, & q < 50, \\ 200 - 2q, & q \ge 50, \end{cases}
+  \qquad
+  Q_{q}[u,v] = \operatorname{clip}\!\left(\left\lfloor\frac{Q_{50}[u,v]\cdot s(q) + 50}{100}\right\rfloor,\, 1,\, 255\right),
+\]
+(5) trace $8 \times 8$ entries along the 64-element \emph{zigzag} path (\code{[0, 1, 8, ..., 63]}), grouping trailing high-frequency zeros cleanly, and (6) entropy-code differential DC values and run-length AC pairs \code{(zero_run, amplitude)} terminated by End-of-Block \code{(0, 0)}.
+
+At low quality ($q \approx 10$), coarse truncation across independent $8 \times 8$ blocks leaves sharp artificial \emph{blocking seams} every 8 pixels! \textbf{Wavelet coding} avoids fixed-tile seams completely by quantizing full-frame multi-level Haar subbands ($cA_L, cH, cV, cD$) with step $\Delta$ and RLE+Huffman coding sparse zero runs.
+
+\subsection{Fragile LSB vs.\ Robust DCT Digital Watermarking (Sec.\ 8.12)}
+
+\begin{itemize}
+  \item \textbf{Fragile LSB Watermark:} Clear LSB via bitwise mask \code{(img \& 0xFE) | bit} ($\le 1$ DN shift, $\text{PSNR} \ge 48.13\,\text{dB}$); altering any single pixel destroys the local bit immediately, proving integrity tampering.
+  \item \textbf{Robust Mid-Band Spread-Spectrum DCT:} Add a zero-mean bipolar pseudo-random key sequence $\alpha s_k$ ($s_k \in \{-1, +1\}$ from seeded PRNG) specifically into mid-frequency $8 \times 8$ DCT slots \code{(3, 2)} and \code{(2, 3)} (shielded from high-frequency JPEG quantization yet invisible relative to low-frequency DC). Verify presence via normalized Pearson correlation $\rho = \langle v, s\rangle / (\|v\|_2 \|s\|_2)$, surviving JPEG re-compression cleanly ($\rho > 0.5$ at $q=50$).
+\end{itemize}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 8 Rate--Distortion \& Blocking Artifacts (\texttt{ch08\_rate\_distortion\_curve.png})]
+Generated by \code{experiments/ch08_compression_and_watermarking.ipynb}: compares empirical bitrate (bpp) vs.\ PSNR curves across $8 \times 8$ DCT JPEG-like coding, Haar wavelet quantization, and DPCM alongside low-bitrate blocking zoom crops.
+\begin{center}
+\includegraphics[width=0.92\textwidth]{ch08_rate_distortion_curve.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Codec Safeguards}
+
+\begin{pitfallbox}[Four Critical Chapter 8 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Open-Loop vs.\ Closed-Loop DPCM Drift:} If the encoder predicts from clean $f_{r,c-1}$ instead of quantized reconstruction $\hat{f}_{r,c-1}$ while $\Delta > 1$, encoder/decoder states diverge progressively across columns! Always feed $\hat{f}$ back inside the encoder loop.
+  \item \textbf{Huffman Single-Symbol Corner Case:} When all image pixels match (entropy $= 0$), naively assigning empty codeword \code{""} yields zero encoded bits and ambiguous lengths! Handle \code{len(counts) == 1} cleanly with \code{"0"} and verify length multiples on decode.
+  \item \textbf{LZW Self-Referential \code{KwKwK} Pattern:} During LZW decoding, encountering \code{k == next_code} before inserting \code{(w, ...)} is completely valid when an input substring repeats immediately (\code{a b a b a}); handle \code{entry = w + (w[0],)} rather than raising a key error!
+  \item \textbf{Arbitrary Image Dimensions in JPEG Codec:} Edge-pad dimensions dynamically by \texttt{(8 - h \% 8) \% 8} before tiling $8\times 8$ DCTs and crop back to \code{original_shape} upon decompression so arbitrary sizes (like \code{73 x 91}) roundtrip cleanly.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/compression.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function / Constant} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{symbol_entropy}, \code{image_entropy}, \code{compression_metrics} & Computes first-order Shannon entropy (bits/symbol) and \code{(ratio, redundancy)}. \\
+\code{huffman_codebook}, \code{is_prefix_free}, \code{average_code_length}, \code{huffman_encode}, \code{huffman_decode} & Heap-based prefix codebook builder, validation, avg bit length, and linear trie decoder. \\
+\code{rle_encode}, \code{rle_decode}, \code{lzw_encode}, \code{lzw_decode} & Lossless RLE \code{(val, count)} pairs and Welch 256-base LZW byte-stream dictionary coder. \\
+\code{dpcm_encode(img, *, predictor="left", quant_step=1)}, \code{dpcm_decode} & Closed-loop causal predictive codec (\code{int16} residuals; lossless when \code{quant_step=1}). \\
+\code{JPEG_LUMINANCE_Q50}, \code{jpeg_quantization_matrix}, \code{zigzag_indices}, \code{jpeg_like_compress}, \code{jpeg_like_decompress} & Baseline JPEG codec with edge padding, T.81 Q50 scaling (\code{quality} in \code{1..100}), zigzag AC run coding, and Huffman bpp accounting. \\
+\code{wavelet_compress_quantized(img, *, step_size=0.05, levels=3)} & Quantizes 3-level Haar pyramid subbands, measures RLE+Huffman bpp, and reconstructs $[0, 1]$ float output. \\
+\code{embed_dct_watermark}, \code{detect_dct_watermark}, \code{embed_lsb_watermark}, \code{extract_lsb_watermark} & Mid-band spread-spectrum Pearson watermark vs.\ fragile bit-plane-0 tamper mark. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 8 entropy bound check, JPEG rate-distortion sweep, and JPEG-robust DCT watermark.}]
+import io
+import numpy as np
+from PIL import Image
+from skimage import data
+from dip.compression import (
+    detect_dct_watermark, embed_dct_watermark, huffman_codebook,
+    image_entropy, jpeg_like_compress, jpeg_like_decompress,
+)
+
+cam = data.camera()[:128, :128]
+h = image_entropy(cam)
+book = huffman_codebook(cam)
+
+# 1. Verify JPEG monotonicity across quality factors
+pk10, pk90 = jpeg_like_compress(cam, quality=10), jpeg_like_compress(cam, quality=90)
+assert pk10["bpp"] < pk90["bpp"]
+
+# 2. Spread-spectrum DCT watermark survives PIL JPEG(quality=50) compression
+wm = embed_dct_watermark(cam, seed=2026, alpha=0.06)
+buf = io.BytesIO()
+Image.fromarray((wm * 255).round().astype(np.uint8)).save(buf, format="JPEG", quality=50)
+buf.seek(0)
+assert detect_dct_watermark(np.array(Image.open(buf)), seed=2026) > 0.5
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_compression.py})}
+
+\begin{verifybox}[Chapter 8 Automated Unit Test Suite (5/5 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_entropy_and_huffman_shannon_bounds_and_lossless_roundtrip}: Checks $H=0$ constant single-symbol case, analytical $[0.4,0.3,0.2,0.1] \implies L_{\text{avg}} = 1.9$, strict prefix-freeness, $H \le L_{\text{avg}} < H + 1$, and exact roundtrip on camera crop.
+  \item \code{test_rle_and_lzw_lossless_roundtrip}: Verifies exact bit reconstruction for binary/natural RLE and dictionary LZW compression ratio $< 1.0$.
+  \item \code{test_dpcm_lossless_entropy_reduction_and_closed_loop_lossy}: Checks both \code{"left"} and \code{"top"} lossless predictors drop entropy $> 1.5$ bits/pixel, and \code{quant_step=8} maintains $> 38\,\text{dB}$ PSNR.
+  \item \code{test_jpeg_like_codec_monotonicity_blocking_and_pil_benchmark}: Checks zigzag order (\code{0, 1, 8, ..., 63}), strictly rising \code{bpp} \& PSNR across \code{q in \{10, 30, 60, 90\}}, $> 1.4\times$ boundary discontinuity spike at \code{q=10}, odd \code{(73, 91)} shape preservation, and PIL JPEG baseline.
+  \item \code{test_wavelet_codec_and_digital_watermarking}: Verifies quantized wavelet R-D monotonicity, DCT watermark invisibility ($>38\,\text{dB}$ PSNR), seed specificity (\code{seed=2026 -> >0.6} vs.\ \code{seed=999 -> <0.15}), survival through JPEG \code{q=50} ($>0.5$), and single-bit LSB tamper detection.
+\end{enumerate}
+Command: \code{pytest tests/test_compression.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Huffman Lower/Upper Bounds:} Suppose a 4-symbol memoryless source has probabilities $\{0.4, 0.3, 0.2, 0.1\}$. What are its Shannon entropy $H$ and optimal Huffman average length $L_{\text{avg}}$?
+  \\ \emph{Answer:} $H = -(0.4\log_2 0.4 + 0.3\log_2 0.3 + 0.2\log_2 0.2 + 0.1\log_2 0.1) \approx 1.846$ bits/symbol. Optimal Huffman tree assigns lengths $\{1, 2, 3, 3\}$, giving $L_{\text{avg}} = 1(0.4)+2(0.3)+3(0.2)+3(0.1) = 1.90$ bits/symbol, strictly satisfying $1.846 \le 1.90 < 2.846$.
+
+  \item \textbf{Why Closed-Loop DPCM Feeds Back Reconstructed Pixels:} What failure occurs in lossy DPCM ($\Delta = 8$) if the encoder predicts from original pixel $f_{r,c-1}$ instead of quantized $\hat{f}_{r,c-1}$?
+  \\ \emph{Answer:} The decoder lacks original unquantized $f$ and must predict from its own $\hat{f}$; because quantization errors differ between $f$ and $\hat{f}$, each column shifts slightly, causing cumulative brightness drift/streaking across scanlines.
+
+  \item \textbf{Purpose of JPEG Zigzag Ordering:} Why does JPEG traverse $8\times 8$ quantized DCT blocks in zigzag sequence rather than row-major raster order?
+  \\ \emph{Answer:} Energy compacts near top-left low-frequency indices while high-frequency modes at bottom-right mostly quantize to $0$; zigzag traces from lowest to highest frequency monotonically, bundling all trailing zeros into one contiguous \code{(0, 0)} End-of-Block token.
+
+  \item \textbf{Why Spread-Spectrum Watermarking Targets DCT Mid-Bands:} Why embed robust watermarks at $8\times 8$ frequencies \code{(3, 2)} and \code{(2, 3)} rather than \code{[0, 0]} (DC) or \code{(7, 7)} (high frequency)?
+  \\ \emph{Answer:} Modifying DC creates visible $8 \times 8$ checkerboard brightness flaws, while \code{(7, 7)} coefficients get divided by huge $Q_{50}[7,7]=99$ entries and wiped out during JPEG compression; mid-band coefficients balance perceptual masking with survival through moderate lossy compression.
+
+  \item \textbf{Fragile vs.\ Robust Use Cases:} If a medical hospital needs to prove no single pixel in a forensic X-ray scan was forged, should it choose \code{embed_lsb_watermark} or \code{embed_dct_watermark}?
+  \\ \emph{Answer:} \code{embed_lsb_watermark}---its \emph{fragile} bit-plane-0 hash breaks locally at the exact tampered coordinate \code{(r, c)}, whereas robust DCT watermarks are designed specifically to stay detectable \emph{despite} mild modifications!
+\end{enumerate}
+
+\end{document}
