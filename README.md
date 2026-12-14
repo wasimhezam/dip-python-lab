@@ -54,7 +54,7 @@ dip-python-lab/
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` · [TeX Summary](docs/latex/ch03_summary.tex) · [Cheat Sheet](docs/latex/ch03_cheatsheet.tex) | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` · [TeX Summary](docs/latex/ch04_summary.tex) · [Cheat Sheet](docs/latex/ch04_cheatsheet.tex) | Complete (7 tests) |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` · [TeX Summary](docs/latex/ch05_summary.tex) · [Cheat Sheet](docs/latex/ch05_cheatsheet.tex) | Complete (4 tests) |
-| 6 | Color Image Processing | `dip.color` | Complete (7 tests) |
+| 6 | Color Image Processing | `dip.color` · [TeX Summary](docs/latex/ch06_summary.tex) · [Cheat Sheet](docs/latex/ch06_cheatsheet.tex) | Complete (7 tests) |
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` | Complete (4 tests) |
 | 8 | Image Compression and Watermarking | `dip.compression` | Complete (5 tests) |
 | 9 | Morphological Image Processing | `dip.morphology` | Complete (4 tests) |

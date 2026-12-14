@@ -5,7 +5,7 @@ TEX_ENGINE := $(shell command -v pdflatex || command -v xelatex || command -v te
 TEX_SRCS   := $(wildcard ch*.tex)
 PDFS       := $(TEX_SRCS:.tex=.pdf)
 
-.PHONY: all ch01 ch02 ch03 ch04 ch05 zip clean help
+.PHONY: all ch01 ch02 ch03 ch04 ch05 ch06 zip clean help
 
 all: $(PDFS)
 
@@ -18,6 +18,8 @@ ch03: ch03_summary.pdf ch03_cheatsheet.pdf
 ch04: ch04_summary.pdf ch04_cheatsheet.pdf
 
 ch05: ch05_summary.pdf ch05_cheatsheet.pdf
+
+ch06: ch06_summary.pdf ch06_cheatsheet.pdf
 
 %.pdf: %.tex dip_study.sty
 	@if [ -z "$(TEX_ENGINE)" ]; then \
@@ -49,5 +51,6 @@ help:
 	@echo "  make ch03  - Compile Chapter 3 summary and cheat sheet"
 	@echo "  make ch04  - Compile Chapter 4 summary and cheat sheet"
 	@echo "  make ch05  - Compile Chapter 5 summary and cheat sheet"
+	@echo "  make ch06  - Compile Chapter 6 summary and cheat sheet"
 	@echo "  make zip   - Bundle docs/latex + experiments/figures into dip-latex-overleaf.zip for Overleaf"
 	@echo "  make clean - Remove temporary LaTeX build files and PDFs"

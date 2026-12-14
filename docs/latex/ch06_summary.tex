@@ -1,0 +1,183 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 6: Color Image Processing}
+
+\begin{document}
+
+\dipbanner{Chapter 6: Color Image Processing}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 6.1--6.7 \textbar{} Companion Ref: Sonka Ch.\ 2.4 \textbar{} Module: \texttt{src/dip/color.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Human vision distinguishes thousands of chromatic shades versus roughly two dozen grayscale levels, yet processing three correlated $(R, G, B)$ planes naively introduces severe hue distortion and misses isoluminant boundaries. Chapter~6 develops exact hardware and perceptual color models (\textbf{RGB}, \textbf{CMY/CMYK}, \textbf{HSI}, \textbf{CIE XYZ}, \textbf{CIE $L^*a^*b^*$}), pseudocolor visualization, hue-preserving enhancement and spatial filtering in decoupled luminance/intensity spaces, \textbf{Di Zenzo vector-space edge detection}, and covariance-aware \textbf{Mahalanobis} color segmentation.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Convert bijectively between hardware RGB, subtractive CMY/CMYK (with black under-color removal $K$), cylindrical HSI (120-degree sector reconstruction), and CIE D65 $L^*a^*b^*$ + $\Delta E_{76}$ perceptual distance.
+  \item Design discrete pseudocolor slicing and sinusoidal intensity-to-RGB palettes.
+  \item Prove why per-channel RGB histogram equalization shifts chromatic hue while HSI intensity / Lab $L^*$ equalization preserves hue.
+  \item Derive Di Zenzo's 2-D vector metric tensor ($g_{xx}, g_{yy}, g_{xy}$), explaining why it detects isoluminant chromatic edges invisible to luminance gradients and obeys $F_\theta = \sqrt{3}\,|\nabla g|$ on grayscale.
+  \item Contrast isotropic Euclidean spheres against covariance-aligned Mahalanobis ellipsoids for color object segmentation, and verify all 7 suites in \code{tests/test_color.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 6.1--6.7 \& Sonka Ch.\ 2.4)}
+
+\subsection{Color Spaces: Subtractive, Cylindrical HSI \& CIE Uniform Lab (Sec.\ 6.2)}
+
+\begin{formulabox}[Exact Color Space Conversions (\texttt{RGB} in $[0, 1]^3$)]
+\textbf{1. ITU-R BT.709 Relative Luminance:} $Y = 0.2126 R + 0.7152 G + 0.0722 B$. \\[2pt]
+\textbf{2. CMY \& CMYK (Eqs.\ 6-1..6-5):} $[C, M, Y]^T = \mathbf{1} - [R, G, B]^T$. Let $K = \min(C, M, Y)$; when $1 - K > 0$, under-color removal sets $C' = (C - K)/(1 - K)$, mapping neutral grays strictly to $(0, 0, 0, K)$. \\[2pt]
+\textbf{3. Gonzalez HSI Cylindrical Model (Eqs.\ 6-17..6-24):}
+\[
+  I = \frac{R + G + B}{3}, \qquad
+  S = 1 - \frac{3\min(R, G, B)}{R + G + B}, \qquad
+  \theta = \arccos\!\left(\frac{\frac{1}{2}\bigl[(R-G)+(R-B)\bigr]}{\sqrt{(R-G)^2 + (R-B)(G-B)}}\right),
+\]
+with $H_{\text{rad}} = \theta$ if $B \le G$ else $2\pi - \theta$ (achromatic $R=G=B \implies S=0, H=0$). Inverse conversion rotates $H' \in [0, 2\pi/3)$ across three $120^\circ$ triangles (RG, GB, BR) computing:
+\[
+  c_{\min} = I(1 - S), \qquad
+  c_{\text{dom}} = I\!\left(1 + \frac{S\cos H'}{\cos(\pi/3 - H')}\right), \qquad
+  c_{\text{rem}} = 3I - (c_{\min} + c_{\text{dom}}).
+\]
+\textbf{4. CIE XYZ \& $L^*a^*b^*$ (D65 White $[0.95047, 1.0, 1.08883]$):} Undo IEC~61966-2-1 sRGB gamma nonlinearity at threshold $0.04045$, apply $3 \times 3$ matrix $M_{\text{XYZ}}$, normalize by D65 white, apply cube-root cube/linear split at $0.008856$, giving $L^* \in [0, 100]$, opponent red--green $a^*$, yellow--blue $b^*$, and perceptual CIE76 distance $\Delta E = \|\text{Lab}_1 - \text{Lab}_2\|_2$.
+\end{formulabox}
+
+\subsection{Pseudocolor Mapping, Color Equalization \& Spatial Filtering (Sec.\ 6.3--6.6)}
+
+\begin{itemize}
+  \item \textbf{Pseudocolor Enhancement:} \emph{Intensity slicing} partitions gray $f(x,y)$ along sorted thresholds into $(M+1)$ discrete RGB classes; \emph{sinusoidal color mapping} evaluates $C_k = |\sin(\pi f_k I + \phi_k)|$ with staggered phases $(0, 2\pi/3, 4\pi/3)$ to expand continuous detail into vivid chromatic contrast.
+  \item \textbf{Equalization \& Filtering Decoupling:} Applying independent histogram equalization or spatial sharpening across $R, G, B$ planes alters inter-channel ratios whenever channel PDFs differ, shifting pastel hues. Converting to \code{HSI} (or \code{CIE Lab}), processing \emph{only} achromatic channel $I$ (or $L^*$), and inverting keeps chromatic Hue consistent.
+\end{itemize}
+
+\subsection{Di Zenzo Vector Color Gradient \& Segmentation (Sec.\ 6.7)}
+
+Computing separate scalar Sobel magnitudes and summing fails when colors transition along orthogonal chromatic directions, and scalar luminance misses \emph{isoluminant} edges where $Y = \text{const}$ across a chromatic boundary!
+
+\begin{formulabox}[Di Zenzo Tensor Edge Detector \& Mahalanobis Color Segmentation]
+\textbf{1. Di Zenzo Vector Metric Tensor (Eqs.\ 6-46..6-48):} Aggregate first derivatives across $c \in \{R, G, B\}$:
+\[
+  g_{xx} = \sum_{c=1}^{3} \left(\frac{\partial f_c}{\partial x}\right)^2, \qquad
+  g_{yy} = \sum_{c=1}^{3} \left(\frac{\partial f_c}{\partial y}\right)^2, \qquad
+  g_{xy} = \sum_{c=1}^{3} \left(\frac{\partial f_c}{\partial x}\right)\!\left(\frac{\partial f_c}{\partial y}\right).
+\]
+Maximizing directional squared variation yields edge angle $\theta$ and true vector gradient magnitude $F(\theta)$:
+\[
+  \theta = \frac{1}{2}\operatorname{atan2}(2 g_{xy},\; g_{xx} - g_{yy}), \qquad
+  F(\theta) = \sqrt{\frac{1}{2}\Bigl[(g_{xx} + g_{yy}) + (g_{xx} - g_{yy})\cos(2\theta) + 2 g_{xy}\sin(2\theta)\Bigr]}.
+\]
+When $R = G = B = g$ (pure grayscale), $g_{xx}=3 g_x^2, g_{yy}=3 g_y^2 \implies F(\theta) = \sqrt{3}\,|\nabla g|$ identically.
+
+\textbf{2. Color Segmentation (Eqs.\ 6-49..6-50):}
+\[
+  d_{\text{Euc}}(z) = \|z - \mu\|_2 \le T, \qquad
+  d_{\text{Mahal}}(z) = \sqrt{(z - \mu)^T (\Sigma + \text{reg}\,I)^{-1} (z - \mu)} \le T.
+\]
+Euclidean spheres misclassify elongated, correlated RGB clusters (e.g., skin or foliage along diagonal axes), whereas Mahalanobis normalizes variance isotropically along covariance eigenvectors.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 6 Visual Experiments (\texttt{ch06\_color\_spaces\_and\_eq.png})]
+Generated by \code{experiments/ch06_color_spaces_and_eq.ipynb}: contrasts hue-distorting per-channel RGB equalization vs.\ hue-preserving HSI intensity equalization, and compares scalar luminance Sobel vs.\ Di Zenzo color vector edges.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch06_color_spaces_and_eq.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& OpenCV Scale Traps}
+
+\begin{pitfallbox}[Four Critical Chapter 6 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{OpenCV \code{uint8} Lab Scaling \& HSV Range Difference:} \code{cv2.cvtColor(u8, cv2.COLOR_RGB2Lab)} encodes $L^* \in [0, 100]$ quantized to $[0, 255]$ and offsets $a^*, b^*$ by $+128$ (and \code{COLOR_BGR2...} if read with \code{cv2.imread}), whereas CIE $L^*a^*b^*$ (\code{dip.color.rgb_to_lab} and \code{skimage.color.rgb2lab}) spans $L^* \in [0, 100]$ directly. Similarly OpenCV HSV wraps Hue into $[0, 179]$ rather than $[0, 1)$.
+  \item \textbf{HSI Out-of-Gamut Saturation Clipping After $I$-Enhancement:} Stretching a high-saturation bright chromatic pixel's intensity $I$ can push reconstructed $(R, G, B)$ components slightly above $1.0$; set \code{clip=True} in \code{hsi_to_rgb} and \code{lab_to_rgb} (mirroring \code{dip.color}).
+  \item \textbf{CMYK Black Singular Denominator:} At pure black $(0, 0, 0)$, $K = 1.0 \implies 1 - K = 0$; guard division using mask \code{1.0 - k > 0.0} so black maps cleanly to $[0, 0, 0, 1]$ without \code{NaN}.
+  \item \textbf{Linear Solve vs.\ Explicit Matrix Inverse in Mahalanobis:} Computing \code{np.linalg.solve(cov + reg * I, diff.T)} is faster and better conditioned than \code{np.linalg.inv(cov)} for degenerate low-rank color clouds.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/color.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function Group} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{rgb_to_luminance(rgb)} & ITU-R BT.709 relative luminance $Y = 0.2126R + 0.7152G + 0.0722B$. \\
+\code{rgb_to_cmy}, \code{cmy_to_rgb}, \code{rgb_to_cmyk}, \code{cmyk_to_rgb} & Exact subtractive conversions ($K=\min(C,M,Y)$ with pure-black guard). \\
+\code{rgb_to_hsi(rgb, *, eps=1e-12)}, \code{hsi_to_rgb(hsi, *, clip=True)} & Gonzalez Eqs.~6-17..6-24; $H \in [0, 1)$, $S, I \in [0, 1]$; handles $R=G=B$ singularities. \\
+\code{rgb_to_xyz}, \code{xyz_to_rgb}, \code{rgb_to_lab}, \code{lab_to_rgb}, \code{delta_e_cie76} & IEC~61966-2-1 sRGB $\leftrightarrow$ D65 XYZ $\leftrightarrow$ CIE $L^*a^*b^*$ matching \code{skimage} to \code{1e-10} + CIE76 $\Delta E$. \\
+\code{pseudocolor_slice(gray, thresholds, colors)}, \code{gray_to_color_sinusoids(gray, ...)} & Threshold interval color slicing (\code{np.digitize}) and phase-shifted $|\sin(\pi f_c I + \phi_c)|$ mapping. \\
+\code{color_histogram_equalize(rgb, *, mode="hsi", nbins=256)} & Histogram equalization in \code{"hsi"}, \code{"lab"}, or \code{"rgb"} space. \\
+\code{color_spatial_filter(rgb, kernel, *, space="hsi_intensity", padding="reflect", clip=True)} & 2-D spatial convolution applied across \code{"rgb"}, \code{"hsi_intensity"}, or \code{"lab_l"}. \\
+\code{color_vector_gradient(rgb, *, padding="replicate")} & Di Zenzo metric tensor edge magnitude $F(\theta)$ and direction $\theta$. \\
+\code{color_segment_euclidean(rgb, prototype, threshold)}, \code{color_segment_mahalanobis(rgb, mean, cov, threshold, *, reg=1e-8)} & Binary RGB segmentation masks under Euclidean $L_2$ sphere vs.\ regularized Mahalanobis ellipsoid. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Hue-preserving HSI equalization, Di Zenzo isoluminant edge detection, and Mahalanobis segmentation.}]
+import numpy as np
+from skimage import data
+from dip.color import (
+    color_histogram_equalize, color_segment_mahalanobis,
+    color_vector_gradient, rgb_to_hsi, rgb_to_luminance,
+)
+from dip.spatial import sobel_gradients
+from dip.utils import to_float64
+
+# 1. HSI equalization preserves hue ratios much better than per-channel RGB
+astro = to_float64(data.astronaut()[:128, :128])
+eq_hsi = color_histogram_equalize(astro, mode="hsi")
+
+# 2. Di Zenzo catches isoluminant seam where BT.709 luminance Sobel is strictly zero
+seam = np.zeros((64, 64, 3), dtype=np.float64)
+seam[:, :32, 0] = 1.0
+seam[:, 32:, 1] = 0.2126 / 0.7152                         # matches Y = 0.2126 on both sides
+_, _, lum_edge = sobel_gradients(rgb_to_luminance(seam))  # max < 1e-12
+vec_edge, theta = color_vector_gradient(seam)             # peak > 2.5 across col 32!
+assert lum_edge.max() < 1e-12 and vec_edge[:, 30:34].max() > 2.5
+
+# 3. Mahalanobis mask aligns with diagonal correlated RGB manifolds
+samples = astro[20:40, 20:40].reshape(-1, 3)
+mask = color_segment_mahalanobis(astro, samples.mean(0), np.cov(samples, rowvar=False), threshold=3.0)
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_color.py})}
+
+\begin{verifybox}[Chapter 6 Automated Unit Test Suite (7/7 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_cmy_and_cmyk_roundtrip_and_black_under_color_removal}: \code{1e-15} round-trips, neutral gray zero-$C,M,Y$ check, pure black $K=1$, and \code{1e-14} astronaut bijection.
+  \item \code{test_rgb_hsi_roundtrip_and_achromatic_singularities}: Verifies exact black/white/gray ($S=0$) and 6 primary hue landmarks ($0, 1/6, 1/3, 1/2, 2/3, 5/6$) plus $< 10^{-10}$ round-trip on random/photo inputs.
+  \item \code{test_rgb_lab_and_xyz_parity_with_skimage_and_opencv_guard}: Checks \code{1e-10} parity with \code{skimage.color.rgb2xyz}/\code{rgb2lab}, zero $\Delta E$ self-distance, and documents \code{cv2.COLOR_RGB2Lab} $[0, 255]$ rescaling gap.
+  \item \code{test_pseudocolor_slicing_and_sinusoidal_transform}: Checks discrete threshold palette bins and chromatic peak-to-peak separation $>0.25$ on sinusoidal color mapping.
+  \item \code{test_color_histogram_equalize_hsi_preserves_hue_better_than_rgb}: Confirms per-channel RGB equalization incurs $> 3\times$ higher circular Hue drift than HSI equalization.
+  \item \code{test_di_zenzo_vector_gradient_detects_isoluminant_edges_and_gray_invariant}: Verifies BT.709 isoluminant seam detection ($>2.5$ vs.\ $<10^{-12}$ luminance gradient) and exact $F_\theta = \sqrt{3}\,|\nabla g|$ grayscale identity (\code{1e-12}).
+  \item \code{test_color_spatial_filter_and_euclidean_vs_mahalanobis_segmentation}: Verifies RGB/HSI/Lab spatial smoothing and constructs an elongated manifold point accepted by Mahalanobis yet rejected by Euclidean distance.
+\end{enumerate}
+Command: \code{pytest tests/test_color.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Hue Shift Mechanism:} Why does \code{color_histogram_equalize(..., mode="rgb")} distort image colors even though all three channels have monotonic transforms?
+  \\ \emph{Answer:} Hue depends on the relative proportions $(R-G)/(R-B)$, not absolute channel magnitudes alone. Equalizing three distinct RGB histograms stretches each channel with different nonlinear slopes, changing pixel ratios and warping neutral/muted tints into unwanted saturated hues.
+
+  \item \textbf{HSI Triangle Singularity:} Why must \code{rgb_to_hsi} guard both $R+G+B$ and $(R-G)^2 + (R-B)(G-B)$ against division by zero?
+  \\ \emph{Answer:} Pure black $(0, 0, 0)$ zeroes $R+G+B$ in $S$, and any neutral gray ($R=G=B$) zeroes the cosine denominator in $H$; guarding by \code{eps} sets $H=0, S=0$ smoothly without \code{NaN}s.
+
+  \item \textbf{Isoluminant Edges:} Construct an RGB image whose grayscale conversion has zero spatial gradient everywhere yet contains a bright step edge to human observers.
+  \\ \emph{Answer:} Set left half to Red $(1, 0, 0)$ ($Y=0.2126$) and right half to scaled Green $(0, 0.2126/0.7152, 0)$ ($Y=0.2126$). Both share identical luminance $Y$, yielding zero scalar gradient, while \code{color_vector_gradient} detects the full chromatic jump.
+
+  \item \textbf{Di Zenzo Factor on Grayscale:} If an 8-bit grayscale ramp $g$ is stacked as $(g, g, g)$ and passed to \code{color_vector_gradient}, what is the ratio $F(\theta) / |\nabla g|$?
+  \\ \emph{Answer:} Each channel contributes identically: $g_{xx} = 3 g_x^2,\; g_{yy} = 3 g_y^2,\; g_{xy} = 3 g_x g_y$, yielding maximum eigenvalue $\sqrt{3(g_x^2 + g_y^2)} = \sqrt{3}\,|\nabla g| \approx 1.732\,|\nabla g|$.
+
+  \item \textbf{Euclidean vs.\ Mahalanobis Geometry:} When is Mahalanobis distance strictly superior to Euclidean distance for segmenting skin or vegetation clusters in RGB?
+  \\ \emph{Answer:} Naturally lit object colors vary mainly along brightness ($R \approx G \approx B$ shadow-to-highlight rays), creating thin elongated ellipsoids rather than spheres; Mahalanobis weights deviations inversely by orthogonal covariance variance, tightening rejection of off-hue distractors while embracing bright/dark valid shades.
+\end{enumerate}
+
+\end{document}

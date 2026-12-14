@@ -1,0 +1,73 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 6 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 6 Cheat Sheet: Color Image Processing}{Gonzalez \& Woods (4e), Sec.\ 6.1--6.7 \textbar{} \texttt{dip.color}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Core Color Spaces (\texttt{RGB} $\in [0,1]^3$)}
+\begin{itemize}
+  \item \textbf{BT.709 Luminance:} $Y = 0.2126 R + 0.7152 G + 0.0722 B$.
+  \item \textbf{CMY / CMYK:} $[C,M,Y]^T = \mathbf{1} - [R,G,B]^T$; $K = \min(C,M,Y)$, $C' = (C-K)/(1-K)$ when $K<1$ (gray $\to K$ only).
+  \item \textbf{CIE XYZ \& $L^*a^*b^*$ (D65):} sRGB gamma undo ($0.04045$) $\to 3{\times}3$ matrix $\to$ D65 norm $\to$ cube-root split ($0.008856$). Distance: $\Delta E_{76} = \|\text{Lab}_1 - \text{Lab}_2\|_2$.
+\end{itemize}
+
+\section*{2. Gonzalez HSI Geometry}
+\begin{formulabox}[RGB $\leftrightarrow$ HSI (Eqs.\ 6-17..6-24)]
+$I = \frac{R+G+B}{3}$, \quad $S = 1 - \frac{3\min(R,G,B)}{R+G+B}$. \\
+$\theta = \arccos\!\frac{0.5[(R-G)+(R-B)]}{\sqrt{(R-G)^2+(R-B)(G-B)}}$; $H=\frac{\theta}{2\pi}$ ($B \le G$) else $1-\frac{\theta}{2\pi}$. \\
+\textbf{Inverse ($120^\circ$ sector $H'$):} $c_{\min}=I(1-S)$, $c_{\text{dom}}=I\bigl(1+\frac{S\cos H'}{\cos(\pi/3-H')}\bigr)$, $c_{\text{rem}}=3I-c_{\min}-c_{\text{dom}}$.
+\end{formulabox}
+Achromatic singularities ($R=G=B$ or $I=0$) yield $H=0, S=0$.
+
+\columnbreak
+
+\section*{3. Pseudocolor \& Hue Preservation}
+\begin{itemize}
+  \item \textbf{Pseudocolor:} Threshold bin slicing (\code{np.digitize}) or sinusoidal palette $|\sin(\pi f_c I + \phi_c)|$.
+  \item \textbf{Equalization \& Filter Rule:} Equalize/filter ONLY \code{HSI} $I$ or \code{CIE Lab} $L^*$ to keep Hue intact! Per-channel RGB HE warps chromatic ratios.
+\end{itemize}
+
+\section*{4. Di Zenzo Vector Edge \& Segmentation}
+\begin{formulabox}[Di Zenzo Metric Tensor \& Mahalanobis Ellipsoid]
+$g_{xx} = \sum_c (\partial_x f_c)^2$, \;\; $g_{yy} = \sum_c (\partial_y f_c)^2$, \;\; $g_{xy} = \sum_c (\partial_x f_c)(\partial_y f_c)$. \\
+$\theta = \frac{1}{2}\operatorname{atan2}(2g_{xy}, g_{xx}-g_{yy})$, \\
+$F(\theta) = \sqrt{\frac{1}{2}[(g_{xx}+g_{yy})+(g_{xx}-g_{yy})\cos 2\theta + 2g_{xy}\sin 2\theta]}$. \\
+$d_{\text{Euc}} = \|z-\mu\|_2$, \quad $d_{\text{Mahal}} = \sqrt{(z-\mu)^T(\Sigma+\text{reg}\,I)^{-1}(z-\mu)}$.
+\end{formulabox}
+Di Zenzo catches \textbf{isoluminant} edges ($Y=\text{const}$ where Sobel $=0$) and scales grayscale by $\sqrt{3}\,|\nabla g|$. Mahalanobis handles correlated color manifolds cleanly.
+
+\columnbreak
+
+\section*{5. Library Pitfalls}
+\begin{pitfallbox}[Ch.\ 6 Traps]
+\begin{itemize}
+  \item \code{cv2.cvtColor(..., COLOR_RGB2Lab)} quantizes $L^*\in[0,255]$ \& offsets $a^*, b^*$ by $+128$ (unlike CIE $[0,100]$)! OpenCV HSV puts $H\in[0,179]$.
+  \item Always pass \code{clip=True} in \code{hsi_to_rgb} / \code{lab_to_rgb} after contrast stretching to clamp out-of-gamut corners to $[0, 1]$.
+  \item Use \code{linalg.solve(cov_reg, ...)} instead of \code{linalg.inv}.
+\end{itemize}
+\end{pitfallbox}
+
+\section*{6. \texttt{dip.color} API (19 Exports)}
+\begin{practicebox}[Signatures (\texttt{src/dip/color.py})]
+\code{rgb_to_luminance}, \code{rgb_to_cmy}, \code{cmy_to_rgb}, \code{rgb_to_cmyk}, \code{cmyk_to_rgb}, \code{rgb_to_hsi}, \code{hsi_to_rgb}, \code{rgb_to_xyz}, \code{xyz_to_rgb}, \code{rgb_to_lab}, \code{lab_to_rgb}, \code{delta_e_cie76}, \code{pseudocolor_slice}, \code{gray_to_color_sinusoids}, \code{color_histogram_equalize}, \code{color_spatial_filter}, \code{color_vector_gradient}, \code{color_segment_euclidean}, \code{color_segment_mahalanobis}.
+\end{practicebox}
+
+\section*{7. \texttt{tests/test\_color.py} (7/7)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) CMY/CMYK \code{1e-15} bijection; (2) HSI corners \& $<10^{-10}$ roundtrip; (3) \code{skimage} Lab/XYZ \code{1e-10} parity \& \code{cv2} scale guard; (4) pseudocolor bins \& contrast; (5) HSI vs.\ RGB hue error ($>3\times$ less); (6) isoluminant Di Zenzo \& $\sqrt{3}$ gray law; (7) spatial filtering \& Mahalanobis vs.\ Euclidean.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_color.py -v
+make -C docs/latex ch06   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
