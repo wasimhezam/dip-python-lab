@@ -1,0 +1,172 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 10: Image Segmentation}
+
+\begin{document}
+
+\dipbanner{Chapter 10: Image Segmentation}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 10.1--10.7 \textbar{} Companion: Sonka Ch.\ 6--7 (Watershed / Active Contours / SLIC) \textbar{} Module: \texttt{src/dip/segmentation.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Segmentation transitions the Gonzalez Fig.~1.23 pipeline from Low-Level image-to-image filtering into Mid-Level object extraction. Chapter~10 implements two dual segmentation philosophies: \emph{discontinuity-based partitioning} (Marr--Hildreth LoG zero-crossings, 4-stage Canny edge tracking, Hough line parameterization) and \emph{similarity-based region partitioning} (iterative global and Otsu thresholding, local mean/Gaussian/Niblack/Sauvola adaptive thresholds, seeded region growing, K-means++ clustering, plus distance-transform marker watershed and SLIC superpixel benchmarks).
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Derive the zero-mean Laplacian-of-Gaussian (LoG) kernel and all four Canny stages (separable Gaussian smooth, Sobel magnitude/angle, 4-direction tie-safe NMS, BFS hysteresis linking).
+  \item Map image edges into normal-form Hough accumulators $x\cos\theta + y\sin\theta = \rho$ with 2-D peak NMS.
+  \item Prove Otsu's optimum threshold maximizing between-class variance $\sigma_B^2 = \omega_1\omega_2(\mu_1-\mu_2)^2$ and class separability $\eta = \sigma_B^2/\sigma_G^2$, diagnosing why uneven illumination breaks global Otsu and requires adaptive thresholding (Mean, Gaussian, Niblack, Sauvola).
+  \item Implement BFS seeded region growing and deterministic K-means++ (with optional normalized spatial coordinates), plus marker-controlled Euclidean-distance watershed to prevent over-segmentation.
+  \item Verify all 11 exports in \code{dip.segmentation} and benchmarks in \code{tests/test_segmentation.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 10.1--10.7 \& Sonka Ch.\ 6--7)}
+
+\subsection{Edge Detection: Marr--Hildreth LoG \& Four-Stage Canny (Sec.\ 10.1--10.2)}
+
+\begin{formulabox}[LoG Zero-Crossings \& Canny Hysteresis Edge Pipeline]
+\textbf{1. Laplacian of Gaussian (Eq.\ 10-19):} With $r^2 = x^2 + y^2$, smoothing suppresses high-frequency noise before isotropic second differentiation:
+\[
+  \nabla^2 G(x, y) = \left(\frac{r^2 - 2\sigma^2}{\sigma^4}\right) e^{-r^2 / (2\sigma^2)}, \qquad
+  \text{discrete kernel centered to zero sum.}
+\]
+Edges occur where opposing neighbor pairs (horizontal, vertical, two diagonals) change sign with absolute jump exceeding \code{threshold_ratio * max(|resp|)}. Loops naturally close, though thick blobs can split slightly at junctions.
+
+\textbf{2. Four Canny Stages:} (1) separable Gaussian smooth ($\text{odd size} \approx 2\lceil 3\sigma\rceil + 1$); (2) Sobel magnitude $|\nabla f|$ and angle $\theta = \operatorname{atan2}(g_y, g_x) \bmod 180^\circ$; (3) quantize $\theta$ to $\{0^\circ, 45^\circ, 90^\circ, 135^\circ\}$ for \emph{Non-Maximum Suppression (NMS)} comparing center magnitude against normal neighbors; (4) hysteresis linking keeps 8-connected \code{weak} ridges (\code{low_ratio}) reachable from \code{strong} anchors (\code{high_ratio}).
+\end{formulabox}
+
+\subsection{Hough Line Parameter Transform (Sec.\ 10.2.7)}
+
+Collinear noisy or broken edge pixels fail simple tracking; mapping edge locations $(x, y)$ (column, row) into polar line space turns alignment detection into histogram peak voting:
+\[
+  x \cos\theta + y \sin\theta = \rho, \qquad
+  \theta \in [-90^\circ,\; 90^\circ), \qquad
+  \rho \in \bigl[-\lceil\sqrt{H^2+W^2}\rceil,\; +\lceil\sqrt{H^2+W^2}\rceil\bigr].
+\]
+For example: vertical line $x=25 \implies (\rho=+25, \theta=0^\circ)$; horizontal line $y=60 \implies (\rho=-60, \theta=-90^\circ)$; main diagonal $x=y \implies (\rho=0, \theta=-45^\circ)$. Applying 2-D rectangular NMS around accumulator peaks prevents splitting single thick edges into duplicate nearby lines.
+
+\subsection{Otsu Optimum Global Threshold vs.\ Local Adaptive Formulas (Sec.\ 10.3)}
+
+\begin{formulabox}[Otsu Between-Class Variance \& Adaptive Threshold Equations]
+For normalized intensity histogram $\{p_i\}$ at threshold index $k$ splitting classes $C_1 \le k$ and $C_2 > k$ with cumulative weights $\omega_1(k) = \sum_{i=0}^k p_i$, $\omega_2 = 1 - \omega_1$, and conditional means $\mu_1, \mu_2$:
+\[
+  \sigma_B^2(k) = \omega_1(k)\,\omega_2(k)\,\bigl(\mu_1(k) - \mu_2(k)\bigr)^2, \qquad
+  \eta = \frac{\max_k \sigma_B^2(k)}{\sigma_G^2} \in [0, 1] \;\; (\text{separability measure}).
+\]
+When slow spatial shading tilts background luminance across $[0, 1]$, bimodal histograms smear together and global Otsu fails catastrophically. Local adaptive methods evaluate $\mu_{xy}$ and $\sigma_{xy}$ inside odd $w \times w$ separable box or Gaussian windows:
+\begin{itemize}
+  \item \textbf{Mean / Gaussian:} $T(x, y) = \mu_{xy} - \text{offset}$.
+  \item \textbf{Niblack:} $T(x, y) = \mu_{xy} + k\,\sigma_{xy} - \text{offset}$ (sensitive to empty flat background variance).
+  \item \textbf{Sauvola ($R = 0.5$ on $[0, 1]$ floats):} $T(x, y) = \mu_{xy}\!\left[1 + k\left(\dfrac{\sigma_{xy}}{0.5} - 1\right)\right]$ (suppresses flat background speckle cleanly!).
+\end{itemize}
+\end{formulabox}
+
+\subsection{Region Growing, K-Means++, Marker Watershed \& Active Contours (Sec.\ 10.4--10.7)}
+
+\begin{itemize}
+  \item \textbf{Seeded Region Growing:} BFS expansion from seed coordinates accepting neighbors if $|f(p) - \text{ref}| \le T$, where \code{reference} uses fixed seed intensity (\code{"seed"}) or running region average (\code{"mean"}).
+  \item \textbf{K-Means++ Clustering:} Samples centroid $c_0$ uniformly, then picks each subsequent center with probability proportional to $D^2(x)$ (furthest-point diversity), preventing degenerate local minima; stacking scaled pixel coords $(y/H, x/W) \cdot \text{spatial\_weight}$ creates spatially coherent regions akin to SLIC superpixels!
+  \item \textbf{Watershed, SLIC \& Chan--Vese (Sonka Ch.\ 6--7):} Treating negative distance map $-\text{EDT}(\text{blobs})$ as a topographic surface and flooding solely from curated foreground \code{markers} cleanly splits touching overlapping disks while curing naive watershed over-segmentation. SLIC superpixels partition 5-D CIE Lab$+xy$ space; Chan--Vese evolves region energy level sets without strong gradient dependence.
+\end{itemize}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 10 Failure Modes \& Advanced Segmentation (\texttt{ch10\_segmentation\_failures.png})]
+Generated by \code{experiments/ch10_segmentation.ipynb}: illustrates (1) global Otsu failure under ramp illumination vs.\ top-hat / Gaussian adaptive success, (2) naive watershed over-segmentation vs.\ marker-controlled EDT watershed separating touching circles, and (3) SLIC / Chan--Vese region partitions.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch10_segmentation_failures.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Canny/Hough Gotchas}
+
+\begin{pitfallbox}[Four Critical Chapter 10 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Floating-Point ULP Tie-Breaking in Canny NMS:} On exact synthetic step rectangles, symmetric pixels along vertical/horizontal plateaus can differ by $10^{-16}$ ULP noise, splitting clean 1-pixel ridges into double lines or jagged gaps! Rounding gradient magnitudes via \code{np.round(magnitude, 12)} prior to \code{(mag >= n1) \& (mag > n2)} guarantees crisp 1-pixel closed boundaries, combined with clearing outer 1-px Sobel replicate borders.
+  \item \textbf{45-deg vs.\ 135-deg Angle Geometry in Row/Col Axes:} Since row $r$ increases downward ($y = r$) and column $c$ increases rightward ($x = c$), \code{atan2(gy, gx) = +45 deg} points toward bottom-right, placing opposing normal neighbors at \code{(r-1, c-1)} and \code{(r+1, c+1)} rather than top-right!
+  \item \textbf{Vectorized Hough Voting with Duplicate Index Accumulation:} Naive numpy slicing \code{acc[rho_idx, t_idx] += 1} overwrites duplicate hits within the same index step instead of accumulating them! Always use unbuffered \code{np.add.at(acc, (rho_idx, t_idx), 1)}.
+  \item \textbf{Otsu Tie Averaging:} On perfectly symmetric bimodal step histograms, multiple adjacent empty bins share identical maximum $\sigma_B^2$; averaging \code{np.mean(centers[between_var == best_var])} centers the cut cleanly, matching \code{skimage.filters.threshold_otsu} to $\le 1/255$.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/segmentation.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function Signature} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{log_kernel(size=7, sigma=1.4)} & Zero-mean odd discrete 2-D Laplacian-of-Gaussian filter kernel. \\
+\code{marr_hildreth_edges(img, *, sigma=1.4, size=None, threshold_ratio=0.04, padding="reflect")} & Convolves LoG and marks 4-pair sign crossings exceeding jump threshold. \\
+\code{canny_edge_detector(img, *, sigma=1.4, low_ratio=0.08, high_ratio=0.20, return_stages=False)} & Full 4-stage Canny returning bool edges or dict of all 7 intermediate arrays (\code{smoothed..edges}). \\
+\code{hough_accumulator(edges, *, theta_step_deg=1.0, rho_step=1.0)} & Computes integer accumulator over $\theta \in [-90^\circ, 90^\circ)$ plus axis grids \code{(acc, thetas, rhos)}. \\
+\code{hough_lines(edges, *, ..., threshold_ratio=0.5, num_peaks=10, nms_size=(9, 15))} & Suppresses neighborhoods in accumulator and returns top \code{(rho, theta_deg, votes)} peaks. \\
+\code{basic_global_threshold(img, *, tol=1e-4, max_iter=100)} & Iterative midpoint mean threshold until $|T_{\text{next}}-T| < \text{tol}$. \\
+\code{otsu_threshold_with_variance(img, *, nbins=256)}, \code{otsu_threshold(img, *, nbins=256)} & Maximizes $\sigma_B^2$, returning \code{(threshold, eta)} or scalar threshold matching \code{skimage}. \\
+\code{adaptive_threshold(img, window_size=15, *, method="gaussian", offset=0.02, k=0.2)} & Separable local thresholding supporting \code{"mean"}, \code{"gaussian"}, \code{"niblack"}, and \code{"sauvola"}. \\
+\code{region_growing(img, seeds, threshold, *, connectivity=8, reference="seed")} & BFS region flood from seed pixels (\code{"seed"} fixed vs.\ \code{"mean"} dynamic average). \\
+\code{kmeans_segment(img, k=3, *, max_iter=50, tol=1e-5, spatial_weight=0.0, seed=0)} & Grayscale or RGB/RGBA K-means++ segmentation with optional normalized coordinate affinity. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 10 Canny stage extraction, adaptive uneven-shading cure, and marker watershed.}]
+import numpy as np
+from scipy import ndimage
+from skimage import segmentation as sk_seg
+from dip.segmentation import (
+    adaptive_threshold, canny_edge_detector, hough_lines, kmeans_segment, otsu_threshold,
+)
+
+# 1. Inspect 1-px Canny closed edges & detect planted vertical line
+box = np.zeros((64, 64), dtype=np.float64); box[16:48, 16:48] = 1.0
+stages = canny_edge_detector(box, sigma=1.0, return_stages=True)
+lines = hough_lines(stages["edges"], threshold_ratio=0.4, num_peaks=4)
+
+# 2. Global Otsu vs Gaussian Adaptive Thresholding on shaded coins
+t_global = otsu_threshold(box)
+local_mask = adaptive_threshold(box, window_size=35, method="gaussian", offset=-0.04)
+
+# 3. Marker-controlled EDT watershed on two touching circular blobs
+yy, xx = np.ogrid[:64, :64]
+blobs = (((yy - 32)**2 + (xx - 24)**2) <= 13**2) | (((yy - 32)**2 + (xx - 40)**2) <= 13**2)
+markers = np.zeros_like(blobs, dtype=np.int32); markers[32, 22] = 1; markers[32, 42] = 2
+ws = sk_seg.watershed(-ndimage.distance_transform_edt(blobs), markers=markers, mask=blobs)
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_segmentation.py})}
+
+\begin{verifybox}[Chapter 10 Automated Unit Test Suite (4/4 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_canny_and_marr_hildreth_edge_invariants}: Verifies zero-sum LoG kernel (\code{1e-12}), empty response on constant inputs, 1-pixel connected rectangular Canny boundary (\code{sum==2} per slice, \code{1} component, 7 stage keys), 45/135-deg diagonal thinning, and density parity vs.\ \code{skimage} and \code{cv2.Canny}.
+  \item \code{test_hough_lines_recovers_exact_synthetic_angles_and_offsets}: Recovers vertical $(+25, 0^\circ)$, horizontal $(-60, -90^\circ)$, and diagonal $(0, -45^\circ)$ lines within $\pm 2\,\text{px}, \pm 2^\circ$ and checks accumulator shape/peak parity vs.\ \code{skimage.transform.hough_line}.
+  \item \code{test_otsu_global_and_adaptive_threshold_parity}: Verifies noisy bimodal thresholding ($\eta > 0.85$), $\le 1/255$ parity with \code{skimage.filters.threshold_otsu} on \code{camera}/\code{coins}, and proves adaptive Gaussian IoU $> 0.85$ beats global Otsu IoU by $> +0.25$ under ramp shading.
+  \item \code{test_region_growing_kmeans_and_tier2_watershed_slic}: Verifies exact region growing bounds, exact 3-band K-means centers \code{[0.0, 0.5, 0.9]}, spatially weighted RGB K-means, 2-instance marker-controlled watershed split, and SLIC superpixel generation.
+\end{enumerate}
+Command: \code{pytest tests/test_segmentation.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Why Otsu Fails on Ramp Lighting:} Why does \code{otsu_threshold} miss targets completely on \code{0.35 * discs + 0.55 * (x / W)}, while \code{adaptive_threshold(..., window_size=35)} succeeds with IoU $> 0.85$?
+  \\ \emph{Answer:} The $0.55\,(x/W)$ illumination ramp raises dark background intensity on the right side above bright foreground disc intensity on the left side, overlapping both classes in the global histogram. A $35\times 35$ local window sees locally uniform lighting over each coin, keeping foreground reliably above \code{local_mean - offset}.
+
+  \item \textbf{Hough Accumulator \code{np.add.at}:} Why can vectorized Hough voting in NumPy \emph{not} be written simply as \code{acc[rho_idx, t_idx] += 1}?
+  \\ \emph{Answer:} Standard Python/NumPy indexed \code{+=} buffers read-modify-write only once per duplicate \code{(rho_idx, t_idx)} tuple in a batch, silently dropping collinear votes! \code{np.add.at} guarantees unbuffered atomic scatter-addition across repeated indices.
+
+  \item \textbf{Canny Hysteresis Trade-Off:} What fails if you set only a single threshold ($T_{\text{high}}$ without $T_{\text{low}}$), or set $T_{\text{low}}$ too low with no high anchor?
+  \\ \emph{Answer:} Single high thresholding fractures faint curved contours wherever gradient magnitude dips temporarily (\emph{streaking}); single low thresholding floods the image with noisy background clutter. Hysteresis admits weak edge pixels \emph{only} when 8-connected to reliable strong edges.
+
+  \item \textbf{Watershed Over-Segmentation Cure:} What causes classic watershed on $|\nabla f|$ to shatter uniform coins into dozens of fragments, and how does distance-transform marker watershed prevent it?
+  \\ \emph{Answer:} Tiny gradient texture fluctuations create dozens of spurious local minima inside each coin, flooding into false catchment basins. Replacing $|\nabla f|$ with smooth negative Euclidean distance $-\text{EDT}(\text{mask})$ and seeding one marker inside each blob guarantees one catchment basin per marker!
+
+  \item \textbf{Sauvola vs.\ Niblack on Clean White Paper:} On blank low-variance paper patches ($\sigma_{xy} \approx 0.0$), how does Sauvola's $T = \mu_{xy}[1 + k(\sigma_{xy}/0.5 - 1)]$ prevent dark speckle hallucinations compared to Niblack?
+  \\ \emph{Answer:} When $\sigma_{xy} \to 0$, Sauvola scales threshold down cleanly to $(1 - k)\mu_{xy}$ (below the paper luminance for $k > 0$), keeping background cleanly classified as non-ink, whereas Niblack's threshold equals $\mu_{xy} - \text{offset}$ closely around tiny noise perturbations.
+\end{enumerate}
+
+\end{document}

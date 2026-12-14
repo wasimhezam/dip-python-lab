@@ -58,7 +58,7 @@ dip-python-lab/
 | 7 | Wavelet and Other Image Transforms | `dip.transforms` · [TeX Summary](docs/latex/ch07_summary.tex) · [Cheat Sheet](docs/latex/ch07_cheatsheet.tex) | Complete (4 tests) |
 | 8 | Image Compression and Watermarking | `dip.compression` · [TeX Summary](docs/latex/ch08_summary.tex) · [Cheat Sheet](docs/latex/ch08_cheatsheet.tex) | Complete (5 tests) |
 | 9 | Morphological Image Processing | `dip.morphology` · [TeX Summary](docs/latex/ch09_summary.tex) · [Cheat Sheet](docs/latex/ch09_cheatsheet.tex) | Complete (4 tests) |
-| 10 | Image Segmentation | `dip.segmentation` | Complete (4 tests) |
+| 10 | Image Segmentation | `dip.segmentation` · [TeX Summary](docs/latex/ch10_summary.tex) · [Cheat Sheet](docs/latex/ch10_cheatsheet.tex) | Complete (4 tests) |
 | 11 | Feature Extraction | `dip.features` | Complete (8 tests) |
 | 12 | Image Pattern Classification | `dip.classification` | Complete (5 tests) |
 

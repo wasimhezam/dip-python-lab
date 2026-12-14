@@ -1,0 +1,71 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 10 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 10 Cheat Sheet: Image Segmentation}{Gonzalez \& Woods (4e), Sec.\ 10.1--10.7 \textbar{} \texttt{dip.segmentation}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. LoG, Canny \& Hough Lines}
+\begin{formulabox}[Edges \& Parameter Space Lines]
+$\nabla^2 G = \frac{r^2-2\sigma^2}{\sigma^4} e^{-r^2/(2\sigma^2)}$ (4-pair zero-crossings). \\
+\textbf{Canny (4 stages):} Gauss smooth $\to$ Sobel $|\nabla f|, \theta$ $\to$ 4-dir NMS (\code{>= n1} and \code{> n2}, rounded \code{1e-12}) $\to$ 8-conn.\ hysteresis from \code{strong} to \code{weak}. \\
+\textbf{Hough:} $x\cos\theta + y\sin\theta = \rho$, $\theta \in [-90^\circ, 90^\circ)$. Use \code{np.add.at} + 2-D NMS!
+\end{formulabox}
+Special lines: vertical $x=c \to (\rho=+c, 0^\circ)$; horizontal $y=r \to (-r, -90^\circ)$; diagonal $x=y \to (0, -45^\circ)$.
+
+\section*{2. Thresholding (Global vs.\ Local)}
+\begin{formulabox}[Otsu Optimum \& Adaptive Forms]
+$\sigma_B^2(k) = \omega_1\omega_2(\mu_1-\mu_2)^2$, \quad $\eta = \sigma_B^2 / \sigma_G^2 \in [0, 1]$. \\
+\textbf{Mean / Gauss:} $T = \mu_{xy} - \text{offset}$. \\
+\textbf{Niblack:} $T = \mu_{xy} + k\sigma_{xy} - \text{offset}$. \\
+\textbf{Sauvola ($R=0.5$):} $T = \mu_{xy}\bigl[1 + k(\sigma_{xy}/0.5 - 1)\bigr]$.
+\end{formulabox}
+Global Otsu fails on uneven illumination ramps; local odd-window adaptive filters cure shading cleanly.
+
+\columnbreak
+
+\section*{3. Region Growing, K-Means++ \& Watershed}
+\begin{theorybox}[Region Partitioning \& Instance Splitting]
+\textbf{Region Growing:} 4/8-conn.\ BFS accepting $|f(p)-\text{ref}| \le T$ (\code{seed} fixed vs.\ dynamic \code{mean}). \\
+\textbf{K-Means++:} Seed $c_0$ then prob $\propto D^2(x)$; add scaled $(y/H, x/W)\cdot\text{weight}$ for spatial coherence (SLIC-like). \\
+\textbf{Marker Watershed:} Flood $-\text{EDT}(\text{mask})$ strictly from curated markers to split touching disks without over-segmentation!
+\end{theorybox}
+
+\section*{4. Critical Pitfalls}
+\begin{pitfallbox}[Ch.\ 10 Implementation Traps]
+\begin{itemize}
+  \item Round magnitudes (\code{1e-12}) in Canny NMS \& zero outer 1-px frame so step edges stay 1-px thin.
+  \item $+45^\circ$ angle (\code{+y} down) puts NMS neighbors at \code{(r-1,c-1)} vs.\ \code{(r+1,c+1)}.
+  \item Average Otsu max-$\sigma_B^2$ ties to match \code{skimage.filters.threshold_otsu}.
+\end{itemize}
+\end{pitfallbox}
+
+\columnbreak
+
+\section*{5. \texttt{dip.segmentation} API (11 Exports)}
+\begin{practicebox}[Signatures (\texttt{src/dip/segmentation.py})]
+\begin{itemize}
+  \item \textbf{Edges / Lines:} \code{log_kernel}, \code{marr_hildreth_edges}, \code{canny_edge_detector}, \code{hough_accumulator}, \code{hough_lines}.
+  \item \textbf{Thresholds:} \code{basic_global_threshold}, \code{otsu_threshold_with_variance}, \code{otsu_threshold}, \code{adaptive_threshold}.
+  \item \textbf{Regions / Cluster:} \code{region_growing}, \code{kmeans_segment}.
+\end{itemize}
+\end{practicebox}
+
+\section*{6. \texttt{tests/test\_segmentation.py} (4/4)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) Zero-sum LoG, 1-px box Canny \& 7 stage keys, diagonal NMS, \code{skimage}/\code{cv2} parity; (2) exact planted Hough lines ($\pm 2\,\text{px}, \pm 2^\circ$) \& \code{sk_tf.hough_line} parity; (3) Otsu $\le 1/255$ parity \& adaptive shading IoU $> 0.85$; (4) region growing, 3-band/RGB K-means, 2-blob marker watershed \& SLIC.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_segmentation.py -v
+make -C docs/latex ch10   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
