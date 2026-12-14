@@ -1,0 +1,216 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 5: Image Restoration \& Reconstruction}
+
+\begin{document}
+
+\dipbanner{Chapter 5: Image Restoration \& Reconstruction}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 5.1--5.11 \textbar{} Companion: Jain Ch.\ 8 \& 10 (Wiener / Radon) \textbar{} Module: \texttt{src/dip/restoration.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Unlike Chapters~3 and~4 (which perform subjective visual \emph{enhancement}), Chapter~5 solves objective \emph{inverse problems}: modeling physical blur and stochastic noise via $g(x,y) = h(x,y) * f(x,y) + \eta(x,y)$ (or $G = H F + N$) and inverting them without blowing up noise amplification, as well as reconstructing cross-sectional images from parallel-beam X-ray projections via the Radon Transform and Filtered Backprojection (FBP).
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Model degradation $G(u,v) = H(u,v) F(u,v) + N(u,v)$ and parameterize six physical noise PDFs (Gaussian, Rayleigh, Gamma/Erlang, Exponential, Uniform, and Salt-and-Pepper).
+  \item Select spatial restoration filters: contraharmonic mean ($Q > 0$ pepper vs.\ $Q < 0$ salt), geometric mean, alpha-trimmed mean, and two-stage adaptive median for heavy ($30\%$) impulse noise.
+  \item Construct atmospheric turbulence and linear motion blur OTFs, proving why unconstrained inverse filtering diverges under noise while Wiener (MMSE), CLS (Tikhonov--Laplacian), and geometric-mean filters stabilize deconvolution.
+  \item State the Fourier-Slice Theorem for parallel-beam CT and derive why unfiltered $1/r$ backprojection requires Ram--Lak / Hamming / Hann frequency ramping.
+  \item Verify all 14 exports in \code{dip.restoration} against \code{tests/test_restoration.py}, including \code{1e-12} CLS parity with \code{skimage.restoration.wiener}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 5.1--5.11 \& Jain Ch.\ 8, 10)}
+
+\subsection{Linear Degradation Model \& Six Noise Distributions (Sec.\ 5.1--5.2)}
+
+When only additive random sensor noise degrades an image ($h = \delta$), restoration operates purely in the spatial domain using statistical noise models characterized by empirical sample moments:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l l X@{}}
+\toprule
+Noise Model & Physical Source & Mean $\mu$ / Variance $\sigma^2$ & Key Implementation Note \\
+\midrule
+Gaussian & Electronic / thermal readout & $\mu,\;\; \sigma^2$ & Zero-mean bipolar perturbation (\code{rng.normal}). \\
+Rayleigh & Range / sonar / MRI magnitude & $a + \sqrt{\pi b / 4},\;\; \frac{b(4-\pi)}{4}$ & Skewed right tail sampled via $a + \sqrt{-b\ln U}$. \\
+Gamma (Erlang) & Laser / photon / speckle & $k\,\theta,\;\; k\,\theta^2$ & Parameterized by shape $k > 0$ and scale $\theta > 0$. \\
+Exponential & Coherent laser speckle & $\theta,\;\; \theta^2$ & Special $k=1$ case of Gamma distribution. \\
+Uniform $[a, b]$ & Quantization rounding & $(a+b)/2,\;\; (b-a)^2/12$ & Bounded white jitter over $[a, b]$. \\
+Salt \& Pepper & A/D faults / timing spikes & Bipolar impulses $\{0.0, 1.0\}$ & $p_{\text{pepper}}$ zeros (dark) and $p_{\text{salt}}$ ones (bright). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Spatial Filters for Noise Reduction (Sec.\ 5.3)}
+
+\begin{formulabox}[Mean Families \& Two-Stage Adaptive Median Filter]
+Over an $m \times n$ odd neighborhood $S_{xy}$:
+\[
+  \hat{f}_{\text{CHM}} = \frac{\sum g(s,t)^{Q+1}}{\sum g(s,t)^Q}, \qquad
+  \hat{f}_{\text{GM}} = \left(\prod g(s,t)\right)^{1/mn}, \qquad
+  \hat{f}_{\alpha\text{-trim}} = \frac{1}{mn - d} \sum_{k=d/2}^{mn - 1 - d/2} g_{(k)}.
+\]
+\begin{itemize}
+  \item \textbf{Contraharmonic Mean ($Q$):} Reduces to arithmetic mean at $Q=0$; $Q > 0$ suppresses dark \emph{pepper} spots; $Q < 0$ suppresses bright \emph{salt} spots (opposite signs catastrophically smear spikes!). Cannot remove both simultaneously.
+  \item \textbf{Alpha-Trimmed Mean ($d \in \{0, 2, \dots, mn-1\}$):} Discards $d/2$ lowest and $d/2$ highest samples: $d=0 \implies$ arithmetic mean; $d = mn - 1 \implies$ median. Ideal for mixed Gaussian + impulse noise.
+  \item \textbf{Adaptive Median Filter (Sec.\ 5.3.4):} Grows window $S \in \{3, 5, \dots, S_{\max}\}$ per pixel:
+  \begin{enumerate}
+    \item \emph{Stage A:} Check $z_{\min} < z_{\text{med}} < z_{\max}$ (is the median itself free of impulses?). If false, enlarge $S$.
+    \item \emph{Stage B:} Check $z_{\min} < f(x,y) < z_{\max}$; keep original $f(x,y)$ untouched if true, otherwise substitute $z_{\text{med}}$ (outputs $z_{\text{med}}$ at $S_{\max}$ if unresolved). Preserves fine detail cleanly even at $30\%$ impulse density!
+  \end{enumerate}
+\end{itemize}
+\end{formulabox}
+
+\subsection{Degradation Transfer Functions \& Deconvolution (Sec.\ 5.6--5.10 \& Jain Ch.\ 8)}
+
+\begin{formulabox}[Turbulence, Linear Motion Blur \& Inverse / Wiener / CLS Deconvolution]
+\textbf{1. Forward Blur OTFs:}
+\[
+  H_{\text{turb}}(u, v) = e^{-k\,(u^2+v^2)^{5/6}}, \qquad
+  H_{\text{mot}}(u, v) = T\,\frac{\sin(\pi(ua + vb))}{\pi(ua + vb)}\,e^{-j\pi(ua + vb)} = T\,\operatorname{sinc}_{\text{np}}(ua + vb)\,e^{-j\pi(ua + vb)}.
+\]
+Motion blur vanishes identically along periodic lines $u a + v b \in \Zbb \setminus \{0\}$, making direct $1/H$ division severely ill-conditioned whenever noise $N(u,v) \ne 0$.
+
+\textbf{2. Four Frequency Restoration Filters ($\hat{F}(u,v) = W(u,v)\,G(u,v)$):}
+\begin{itemize}
+  \item \textbf{Direct / Radius-Limited Inverse (Eq.\ 5-78):} $W_{\text{inv}} = \dfrac{1}{H}$ explodes due to $\dfrac{N}{H}$ wherever $|H|\ll 1$; multiplying by a steep high-order Butterworth LPF of radius $D_0$ limits high-frequency noise amplification.
+  \item \textbf{Wiener MMSE Filter (Jain Orthogonality Principle, Eqs.\ 5-81, 5-85):} Minimizes $\mathbb{E}[|f - \hat{f}|^2]$:
+  \[
+    W_{\text{Wiener}}(u, v) = \frac{H^*(u, v)}{|H(u, v)|^2 + S_{\eta}(u, v) / S_f(u, v)} \approx \frac{H^*(u, v)}{|H(u, v)|^2 + K}, \qquad K \ge 0.
+  \]
+  \item \textbf{Constrained Least Squares / Tikhonov--Laplacian (Eqs.\ 5-89, 5-90):} Minimizes smoothness $\|\nabla^2 \hat{f}\|_2^2$ subject to fidelity $\|g - H\hat{f}\|_2^2 = \|\eta\|_2^2$ via 4-neighbor Laplacian OTF $P(u,v)$:
+  \[
+    W_{\text{CLS}}(u, v) = \frac{H^*(u, v)}{|H(u, v)|^2 + \gamma\,|P(u, v)|^2}, \qquad \gamma \ge 0.
+  \]
+  \item \textbf{Parametric Geometric Mean (Eq.\ 5-94):} Continuous bridge via $\alpha \in [0, 1]$ ($\alpha=1 \implies$ Inverse, $\alpha=0, \beta=1 \implies$ Wiener):
+  \[
+    W_{\text{GM}}(u, v) = \left(\frac{H^*}{|H|^2}\right)^{\alpha} \left(\frac{H^*}{|H|^2 + \beta K}\right)^{1-\alpha}.
+  \]
+\end{itemize}
+Note that noiseless deconvolution with $K = 0$ or $\gamma = 0$ recovers $f$ to machine accuracy ($> 55\,\text{dB}$).
+\end{formulabox}
+
+\subsection{Radon Transform, Fourier-Slice Theorem \& FBP (Sec.\ 5.11 \& Jain Ch.\ 10)}
+
+Parallel-beam X-ray computed tomography measures line integrals $g(r, \theta) = \iint f(x,y)\,\delta(x\cos\theta + y\sin\theta - r)\,dx\,dy$ stacked by angle into a \emph{sinogram}.
+
+\begin{formulabox}[Fourier-Slice Theorem \& Filtered Backprojection (FBP)]
+\textbf{Fourier-Slice Theorem:} Taking the 1-D radial Fourier transform of projection $g(r, \theta)$ equals evaluating the 2-D object spectrum $F(u, v)$ along a radial line at angle $\theta$:
+\[
+  G(\omega, \theta) = \int_{-\infty}^{\infty} g(r, \theta)\,e^{-j2\pi \omega r}\,dr = F(\omega\cos\theta,\; \omega\sin\theta).
+\]
+\textbf{Why Filtering Is Mandatory:} Directly smearing raw projections backward produces an unsharp $1/r$-blurred \emph{laminogram} because polar sampling overweights low frequencies near DC by density $1/|\omega|$. Inverting polar integration ($du\,dv = |\omega|\,d\omega\,d\theta$) multiplies each 1-D projection spectrum by the Ram--Lak ramp filter $2|f|$ (optionally tapered with \code{hamming} or \code{hann} windows to damp noisy high-frequency bins) prior to backprojection, scaled by $\frac{\pi}{2 N_\theta}$.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grids}
+
+\begin{practicebox}[Chapter 5 Deblurring \& CT Benchmarks (\texttt{ch05\_deblurring\_benchmark.png} \& \texttt{ch05\_radon\_fbp.png})]
+Generated by \code{experiments/ch05_restoration.ipynb}: (top) direct inverse noise explosion vs.\ radius-limited inverse, Wiener, and CLS motion/turbulence deblurring; (bottom) Shepp--Logan sinogram recovery comparing $1/r$ unfiltered backprojection to sharp Ram--Lak FBP.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch05_deblurring_benchmark.png}
+\vspace{4pt}
+\includegraphics[width=0.90\textwidth]{ch05_radon_fbp.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Library Traps}
+
+\begin{pitfallbox}[Four Critical Chapter 5 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{\code{skimage.restoration.wiener} Equals \code{cls_filter}, NOT Scalar Wiener:} With default \code{reg=None}, \code{sk_rest.wiener(noisy, psf, balance=gamma, clip=False)} regularizes via a 4-neighbor Laplacian $P(u,v)$, matching \code{dip.restoration.cls_filter(..., gamma=balance)} to \code{1e-12} rather than scalar-$K$ \code{wiener_filter}.
+  \item \textbf{Symmetric Phantoms Hide Radon Sign Errors:} Symmetric centered disks appear valid even when rotation angle conventions $\sin\theta$ vs.\ $-\sin\theta$ conflict between forward projection and backprojection. Always validate CT geometry using an \emph{off-center asymmetric} disk (e.g., row~20, col~42) and check reconstructed peak coordinates!
+  \item \textbf{Zero-Power Guard \& \code{np.sinc} Definition:} Both \code{contraharmonic_mean_filter} ($Q < 0$) and \code{geometric_mean_filter} must clamp inputs via \code{np.maximum(windows, eps)} to avoid $0^{-1.5} = \infty$ or $\ln(0) = -\infty$. Remember \code{np.sinc(arg)} computes $\sin(\pi \cdot \text{arg}) / (\pi \cdot \text{arg})$, so pass $u a + v b$ directly without an extra $\pi$ factor.
+  \item \textbf{1-D Sinogram Padding in FBP:} Applying the ramp filter $|\omega|$ over raw length $N_{\text{rays}}$ causes circular wraparound halos across projection edges; zero-pad each projection column to $P \ge 2 N_{\text{rays}}$ (next power of 2, minimum $64$) before 1-D FFT multiplication.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/restoration.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function / Type} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{add_noise(img, kind="gaussian", ...)} & Generates \code{"gaussian"}, \code{"rayleigh"}, \code{"gamma"}, \code{"exponential"}, \code{"uniform"}, or \code{"salt_pepper"} noise with seeded \code{rng} and optional $[0, 1]$ clipping. \\
+\code{contraharmonic_mean_filter(img, size=3, *, q=1.5)} & Power-ratio mean; $q=0$ arithmetic, $q>0$ kills pepper, $q<0$ kills salt (clamped by \code{eps}). \\
+\code{geometric_mean_filter(img, size=3, *, padding="reflect")} & Computes $\exp(\operatorname{mean}(\ln\max(W, \epsilon)))$ cleanly on positive inputs. \\
+\code{alpha_trimmed_mean_filter(img, size=3, *, d=2)} & Discards $d$ extreme pixels ($d$ even, $0 \le d < size^2$); $d=0 \to$ mean, $d=size^2-1 \to$ median. \\
+\code{adaptive_median_filter(img, max_size=7)} & Two-stage adaptive window expansion up to odd \code{max_size >= 3}. \\
+\code{turbulence_otf(shape, *, k=0.0025)}, \code{motion_blur_otf(shape, *, a=0.05, b=0.05, t=1.0)} & Analytical centered 2-D degradation OTFs (real turbulence Gaussian-5/6 vs.\ complex sinc motion). \\
+\code{degrade_image(img, otf, *, noise_sigma=0.0, pad=False)} & Applies blur OTF in centered frequency domain plus optional additive Gaussian noise. \\
+\code{inverse_filter(degraded, otf, *, cutoff_radius=None, order=10)} & Unconstrained or Butterworth radius-limited inversion guarded by \code{eps}. \\
+\code{wiener_filter(degraded, otf, *, k=0.01, pad=False)} & MMSE deconvolution ($k \ge 0$ scalar or 2-D NSR array). \\
+\code{cls_filter(degraded, otf, *, gamma=0.001, pad=False)} & Tikhonov--Laplacian CLS restoration matching \code{sk_rest.wiener(..., balance=gamma, clip=False)}. \\
+\code{geometric_mean_restoration_filter(..., alpha=0.5, beta=1.0, k=0.01)} & Parametric Eq.~5-94 bridge ($\alpha \in [0, 1]$ between inverse and Wiener). \\
+\code{radon_transform(img, theta=None)}, \code{backproject(sino, theta=None, *, filter_name="ramp")} & Square parallel-beam Radon sinogram generator ($N\times N_\theta$) and FBP (\code{"ramp"}, \code{"hamming"}, \code{"hann"}, or \code{None}). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 5 adaptive impulse denoising, Wiener/CLS motion deblurring, and Radon FBP workflow.}]
+import numpy as np
+from skimage import data, transform as sk_tf
+from dip.restoration import (
+    adaptive_median_filter, add_noise, backproject, cls_filter,
+    degrade_image, motion_blur_otf, radon_transform, wiener_filter,
+)
+from dip.utils import psnr, to_float64
+
+cam = to_float64(data.camera()[128:384, 128:384])
+rng = np.random.default_rng(5)
+
+# 1. Adaptive median rescues 30% salt-and-pepper corruption cleanly
+sp_30 = add_noise(cam, "salt_pepper", rng=rng, p_salt=0.15, p_pepper=0.15)
+clean_est = adaptive_median_filter(sp_30, max_size=7)
+
+# 2. Motion blur inversion: Wiener and CLS stabilize noisy deconvolution
+m_otf = motion_blur_otf(cam.shape, a=0.06, b=0.06, t=1.0)
+m_blur = degrade_image(cam, m_otf, noise_sigma=0.005, rng=rng)
+wie = wiener_filter(m_blur, m_otf, k=0.002)
+cls = cls_filter(m_blur, m_otf, gamma=0.001)
+assert psnr(cam, wie) > psnr(cam, m_blur) + 5.0 and psnr(cam, cls) > psnr(cam, m_blur) + 5.0
+
+# 3. Parallel-beam Radon & Hamming FBP on Shepp-Logan phantom
+sl = sk_tf.resize(data.shepp_logan_phantom(), (64, 64), anti_aliasing=True)
+theta = np.linspace(0.0, 180.0, 90, endpoint=False)
+fbp = backproject(radon_transform(sl, theta=theta), theta=theta, filter_name="hamming")
+assert float(np.corrcoef(sl.ravel(), fbp.ravel())[0, 1]) > 0.90
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_restoration.py})}
+
+\begin{verifybox}[Chapter 5 Automated Unit Test Suite (4/4 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_noise_models_match_theoretical_moments}: Verifies sample means/variances of Gaussian, Uniform, Salt-and-Pepper fractions, Rayleigh ($a + \sqrt{\pi b/4}$), Exponential, and Gamma against exact PDF formulas.
+  \item \code{test_spatial_restoration_filters_and_adaptive_median}: Confirms contraharmonic $q=0$ parity vs.\ \code{uniform_filter}, positive-$q$ pepper removal vs.\ negative-$q$ salt removal, alpha-trimmed endpoints ($d=0$ mean vs.\ $d=8$ median), constant-preserving geometric mean, and adaptive median PSNR superiority at $30\%$ impulse noise.
+  \item \code{test_noiseless_inverse_and_noisy_wiener_cls_deblurring}: Verifies $>55\,\text{dB}$ / \code{1e-10} recovery at $K=\gamma=0$, negative-PSNR blow-up of direct inverse under Gaussian noise vs.\ stabilized bounded PSNR gain ($+3..+5\,\text{dB}$) for Wiener, CLS, geometric mean ($\alpha=0 \equiv \text{Wiener}$), and \code{1e-12} parity between \code{cls_filter} and \code{skimage.restoration.wiener}.
+  \item \code{test_radon_and_filtered_backprojection_on_asymmetric_phantom}: Confirms asymmetric top-right phantom coordinates (\code{row < 30, col > 34}), $+5\,\text{dB}$ FBP superiority over unfiltered backprojection, and $>0.90$ Pearson correlation on Shepp--Logan reconstruction.
+\end{enumerate}
+Command: \code{pytest tests/test_restoration.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Contraharmonic Polarity:} What happens if you mistakenly apply \code{contraharmonic_mean_filter(..., q=1.5)} to an image corrupted solely by \emph{salt} noise ($1.0$ spikes)?
+  \\ \emph{Answer:} Positive $Q > 0$ raises bright salt intensity $1^{Q+1}$ disproportionately in the numerator relative to background pixels, enlarging bright blobs across every window instead of shrinking them; salt requires $Q < 0$.
+
+  \item \textbf{Why Direct Inverse Fails Under Noise:} Given $G = H F + N$, why does $\hat{F} = G / H$ yield PSNR $< 0\,\text{dB}$ even when Gaussian noise is tiny ($\sigma = 0.005$)?
+  \\ \emph{Answer:} Dividing yields $F + N/H$. At high spatial frequencies where turbulence $e^{-k D^{5/3}} \ll 1$ or along motion-blur zeros $ua + vb \in \Zbb \setminus \{0\}$, white noise $N$ is amplified by $1/|H| \sim 10^3\text{--}10^{12}$, swamping image signal energy completely.
+
+  \item \textbf{Wiener vs.\ CLS Equivalence with \code{skimage}:} How do $W_{\text{Wiener}}$ and $W_{\text{CLS}}$ differ mathematically, and why does \code{skimage.restoration.wiener} match \code{cls_filter}?
+  \\ \emph{Answer:} Gonzalez Wiener penalizes uniformly across all frequencies using constant scalar NSR $K$, whereas CLS replaces $K$ with $\gamma |P(u,v)|^2$, weighting smoothing selectively toward high frequencies via the Laplacian OTF $P$. \code{skimage.restoration.wiener(..., reg=None)} uses that same 4-neighbor Laplacian prior internally.
+
+  \item \textbf{Motion Blur Zero Planes:} For uniform shift parameters $(a, b) = (0.1, 0.0)$ with exposure $T = 1.0$, which centered frequency lines $(u, v)$ vanish completely?
+  \\ \emph{Answer:} $H_{\text{mot}}(u,v) = \operatorname{sinc}_{\text{np}}(0.1\,u)\,e^{-j\pi 0.1\,u}$ vanishes identically along all horizontal lines where $0.1\,u \in \Zbb \setminus \{0\}$, namely $u \in \{\pm 10, \pm 20, \dots\}$. Any true object spectrum energy on those zero lines is lost to unregularized inversion.
+
+  \item \textbf{Why FBP Scales Projections by $|\omega|$ and Windowing:} What artifact appears in unfiltered backprojection, and why combine Ram--Lak $|\omega|$ with Hamming or Hann tapers?
+  \\ \emph{Answer:} Unfiltered backprojection blurs sharp objects with a radial $1/r$ halo caused by $1/|\omega|$ Fourier-slice crowding near DC. Ideal ramp weighting $|\omega|$ reverses the Jacobian geometrically, while multiplying by Hamming/Hann tapers high-frequency amplification of projection measurement noise.
+\end{enumerate}
+
+\end{document}

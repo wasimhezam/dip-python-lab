@@ -1,0 +1,82 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 5 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 5 Cheat Sheet: Restoration \& CT Reconstruction}{Gonzalez \& Woods (4e), Sec.\ 5.1--5.11 \textbar{} \texttt{dip.restoration}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Degradation Model \& Noise PDFs}
+Linear LSI model: $G(u,v) = H(u,v) F(u,v) + N(u,v)$.
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+\textbf{Noise} & \textbf{Mean $\mu$ / Spec} & \textbf{Variance $\sigma^2$} \\
+\midrule
+Gaussian & $\mu$ (readout noise) & $\sigma^2$ \\
+Rayleigh & $a + \sqrt{\pi b / 4}$ ($a + \sqrt{-b\ln U}$) & $b(4-\pi)/4$ \\
+Gamma & $k\theta$ ($k,\theta > 0$) & $k\theta^2$ \\
+Expon. & $\theta$ ($k=1$ Gamma) & $\theta^2$ \\
+Uniform & $(a+b)/2$ over $[a,b]$ & $(b-a)^2 / 12$ \\
+Salt/Pepp. & $1.0$ w.p.\ $p_s$; $0.0$ w.p.\ $p_p$ & Impulses \\
+\bottomrule
+\end{tabularx}
+
+\section*{2. Spatial Noise Filters}
+\begin{itemize}
+  \item \textbf{Contraharmonic ($Q$):} $\frac{\sum g^{Q+1}}{\sum g^Q}$ ($Q=0 \to$ mean; $Q>0$ kills pepper; $Q<0$ kills salt; opposite sign smears!).
+  \item \textbf{Geometric Mean:} $(\prod g)^{1/mn}$ (clamp $\ge \epsilon$; sharper than arith.).
+  \item \textbf{$\alpha$-Trimmed ($d$ even):} Mean after trimming $d/2$ extrema ($d=0$ arith.; $d=mn-1$ median).
+  \item \textbf{Adaptive Median ($S \le S_{\max}$):} Stage A ($z_{\min} < z_{\text{med}} < z_{\max}$), else grow $S$; Stage B keep $f$ if $z_{\min} < f < z_{\max}$, else $z_{\text{med}}$.
+\end{itemize}
+
+\columnbreak
+
+\section*{3. Degradation OTFs \& Deconvolution}
+\begin{formulabox}[Turbulence, Motion \& Four Deconvolvers]
+$H_{\text{turb}} = e^{-k(u^2+v^2)^{5/6}}$, \quad
+$H_{\text{mot}} = T\,\operatorname{sinc}_{\text{np}}(ua+vb)\,e^{-j\pi(ua+vb)}$. \\[2pt]
+\textbf{Inverse:} $W = 1/H$ (unstable near $|H|\to 0$; multiply by BLPF cutoff $D_0$). \\[2pt]
+\textbf{Wiener MMSE:} $W = \dfrac{H^*}{|H|^2 + K}$ \quad ($K=0 \implies$ inverse). \\[2pt]
+\textbf{CLS (Tikhonov):} $W = \dfrac{H^*}{|H|^2 + \gamma|P|^2}$ ($P$: 4-nbr Laplacian OTF). \\[2pt]
+\textbf{Geom.\ Mean:} $W = (H^*/|H|^2)^{\alpha}(H^*/(|H|^2+\beta K))^{1-\alpha}$.
+\end{formulabox}
+
+\section*{4. CT Radon \& Filtered Backprojection}
+\begin{theorybox}[Fourier-Slice Theorem \& Ramp FBP]
+$G(\omega, \theta) = \mathcal{F}_{1D}\{g(r, \theta)\} = F(\omega\cos\theta,\;\omega\sin\theta)$. \\
+Unfiltered backprojection suffers $1/r$ blurring from $1/|\omega|$ DC crowding. Zero-pad 1-D projections $\ge 2 N_{\text{rays}}$, multiply by Ram--Lak ramp $2|f|$ (or Hamming / Hann tapered ramp), IFFT, backproject, scale by $\frac{\pi}{2 N_\theta}$.
+\end{theorybox}
+
+\columnbreak
+
+\section*{5. Critical Pitfalls \& Parity}
+\begin{pitfallbox}[Ch.\ 5 Traps]
+\begin{itemize}
+  \item \code{skimage.restoration.wiener(..., reg=None)} uses Laplacian regularization and matches \code{cls_filter(..., gamma=balance)} to \code{1e-12} (NOT scalar-$K$ Wiener!).
+  \item Symmetric disks mask Radon angle sign bugs; always verify off-center peaks!
+  \item Clamp inputs $\ge \epsilon$ in \code{contraharmonic} ($q<0$) and \code{geometric_mean}.
+\end{itemize}
+\end{pitfallbox}
+
+\section*{6. \texttt{dip.restoration} API (14 Exports)}
+\begin{practicebox}[Signatures (\texttt{src/dip/restoration.py})]
+\code{add_noise}, \code{contraharmonic_mean_filter}, \code{geometric_mean_filter}, \code{alpha_trimmed_mean_filter}, \code{adaptive_median_filter}, \code{turbulence_otf}, \code{motion_blur_otf}, \code{degrade_image}, \code{inverse_filter}, \code{wiener_filter}, \code{cls_filter}, \code{geometric_mean_restoration_filter}, \code{radon_transform}, \code{backproject}.
+\end{practicebox}
+
+\section*{7. \texttt{tests/test\_restoration.py} (4/4)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) 6-PDF moment parity; (2) contraharmonic/alpha/geom/adaptive ($30\%$ SP PSNR $>$ fixed $3{\times}3$); (3) noiseless $>55\,\text{dB}$, noisy Wiener/CLS vs.\ inverse blow-up \& \code{sk_rest.wiener} \code{1e-12} match; (4) off-center FBP \& Shepp--Logan corr $>0.90$.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_restoration.py -v
+make -C docs/latex ch05   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
