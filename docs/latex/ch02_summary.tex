@@ -1,0 +1,275 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 2: Digital Image Fundamentals}
+
+\begin{document}
+
+\dipbanner{Chapter 2: Digital Image Fundamentals}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 2.1--2.6 \textbar{} Companion Ref: Jain Ch.\ 4 (2-D Sampling \& Lloyd--Max) \textbar{} Module: \texttt{src/dip/fundamentals.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Chapter~2 bridges continuous physical light sensing and discrete matrix arrays. It formalizes how human psychophysics motivates logarithmic intensity compression, how spatial sampling and bit-depth quantization trade off fidelity against aliasing and false contouring, how geometric resampling (\emph{nearest}, \emph{bilinear}, \emph{Keys bicubic}) and \emph{inverse affine mapping} work without output holes, how multi-frame averaging suppresses zero-mean noise variance by factor $K$, and how discrete neighborhoods ($4$-, $8$-, $m$-adjacency) and distance metrics ($D_e, D_4, D_8$) govern binary topology.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Explain photopic vs.\ scotopic vision, the Weber brightness ratio ($\Delta I_c / I$), Mach bands, and simultaneous contrast---and why visual inspection cannot replace quantitative metrics.
+  \item State the multiplicative image-formation model $f(x, y) = i(x, y)\,r(x, y)$, the 2-D Nyquist sampling condition, aliasing, false contouring, and Lloyd--Max optimal nonuniform quantization (Jain Ch.~4).
+  \item Derive pixel-center aligned coordinate mapping, compare nearest-neighbor, bilinear ($C^0$), and separable Keys bicubic ($C^1$) kernels, and explain why inverse mapping prevents holes in affine warps.
+  \item Prove noise variance reduction $\sigma^2 / K$ under $K$-frame averaging and the metric ordering $D_8 \le D_e \le D_4$ on $\Zbb^2$.
+  \item Master all 10 functions in \code{dip.fundamentals} alongside their exact parity contracts against \code{scikit-image}, \code{OpenCV}, and \code{SciPy}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 2.1--2.6 \& Jain Ch.\ 4)}
+
+\subsection{Human Visual Perception \& Psychophysics (Sec.\ 2.1)}
+
+Human visual brightness perception spans roughly $10^{10}$ intensity orders of magnitude from the scotopic threshold (rods: peripheral retina, low-light achromatic sensitivity) to the photopic glare limit (cones: fovea centralis, sharp color acuity). Rather than operating simultaneously across all decades, the visual system adapts to a baseline intensity $I_0$ and responds nonlinearly around it:
+
+\begin{formulabox}[Weber's Law \& Logarithmic Intensity Sensitivity]
+\[
+  \frac{\Delta I_c}{I} \approx \text{constant} \quad (\approx 0.01\text{--}0.02 \text{ in well-lit mid-tones}),
+\]
+where $\Delta I_c$ is the 50\%-detectable intensity increment superimposed on background $I$. Because just-noticeable steps scale proportionally with $I$, perceived brightness scales approximately as $\log I$---directly motivating Chapter~3 log and gamma intensity transforms.
+\end{formulabox}
+
+Two classical psychophysical illusions confirm why human subjective judgment is unreliable for image QA:
+\begin{itemize}
+  \item \textbf{Mach Bands:} Lateral inhibition in retinal ganglion cells creates phantom bright/dark overshoot stripes along constant plateaus adjacent to step ramps, even where true pixel intensities are completely flat.
+  \item \textbf{Simultaneous Contrast:} Identical gray patches appear darker on bright backgrounds and brighter on dark backgrounds because perceived luminance depends on local surround contrast rather than absolute digital counts.
+\end{itemize}
+
+\subsection{Light Sensing \& Multiplicative Image Formation (Sec.\ 2.2--2.3)}
+
+Real physical scenes illuminated by source intensity $i(x, y)$ and reflected (or transmitted) by surface properties $r(x, y)$ yield sensed image intensity via a strictly nonnegative product:
+
+\begin{formulabox}[Illumination--Reflectance Image Formation Model]
+\[
+  f(x, y) = i(x, y)\,r(x, y), \qquad
+  0 < i(x, y) < \infty, \qquad
+  0 \le r(x, y) \le 1 \;\; (\text{reflectance } \to 0 \text{ total absorption}, \; 1 \text{ total reflection}).
+\]
+Note that taking logarithms decouples illumination from surface reflectance ($\ln f = \ln i + \ln r$), forming the theoretical foundation for Chapter~4 homomorphic frequency filtering.
+\end{formulabox}
+
+Physical acquisition falls into three sensor geometries: (1) single sensing element + 2-D mechanical stage, (2) linear sensor strip scanning one axis at a time (document/CT gantry), and (3) 2-D focal-plane CCD/CMOS array capturing a full spatial frame instantaneously without motion.
+
+\subsection{Sampling, Aliasing \& Uniform vs.\ Lloyd--Max Quantization (Sec.\ 2.4 \& Jain Ch.\ 4)}
+
+Digitizing a continuous scene $f_c(x, y)$ onto $M \times N$ pixels with $L = 2^b$ levels requires two distinct operations: spatial \emph{sampling} (pixel count / resolution) and amplitude \emph{quantization} (bit depth $b$ / gray-level resolution).
+
+\begin{formulabox}[2-D Nyquist Condition, Uniform Quantizer \& Lloyd--Max Criterion]
+\textbf{1. 2-D Nyquist Sampling Theorem:} If $f_c(x, y)$ has compact Fourier support $|\Omega_x| \le \Omega_{x,0}$, $|\Omega_y| \le \Omega_{y,0}$, alias-free discrete reconstruction requires
+\[
+  \Omega_{sx} > 2\,\Omega_{x,0}, \qquad \Omega_{sy} > 2\,\Omega_{y,0}.
+\]
+Subsampling an image by integer stride $K$ without a low-pass anti-aliasing prefilter folds normalized frequencies $|\omega| > \pi / K$ back onto lower bands, manifesting as Moire patterns on Zone Plate radial chirps.
+
+\textbf{2. Uniform Quantizer ($L \ge 2$, dynamic range $D > 0$):}
+\[
+  \hat{q}(x, y) = \frac{D}{L - 1}\,\operatorname{round}\!\left((L - 1)\,\operatorname{clip}\!\left(\frac{f(x, y)}{D},\; 0,\; 1\right)\right).
+\]
+Lowering bit depth below roughly $b = 4$ ($L = 16$) produces visible artificial contour steps across smooth gradients (\emph{false contouring}).
+
+\textbf{3. Companion Optimal Quantizer (Jain Ch.\ 4, Lloyd--Max):} For a known skewed intensity PDF $p(f)$, minimizing mean squared quantization error requires placing decision thresholds $t_k$ and reconstruction values $r_k$ iteratively at:
+\[
+  t_k = \frac{r_k + r_{k+1}}{2} \;\; (\text{nearest midpoint}), \qquad
+  r_k = \frac{\int_{t_{k-1}}^{t_k} f\,p(f)\,df}{\int_{t_{k-1}}^{t_k} p(f)\,df} = \mathbb{E}[f \mid t_{k-1} \le f < t_k] \;\; (\text{centroid}).
+\]
+\end{formulabox}
+
+\subsection{Spatial Resampling \& Interpolation Kernels (Sec.\ 2.4)}
+
+Resizing an image of dimensions $(H_{\text{src}}, W_{\text{src}})$ to $(H_{\text{dst}}, W_{\text{dst}})$ maps discrete destination indices onto continuous source coordinates using \textbf{pixel-center alignment}, matching both \code{scikit-image} and \code{OpenCV} bilinear resampling:
+
+\begin{formulabox}[Pixel-Center Coordinate Mapping \& Separable Interpolation Kernels]
+For length $N_{\text{src}} \to N_{\text{dst}}$ along any axis, destination index $i \in \{0, \dots, N_{\text{dst}} - 1\}$ samples at:
+\[
+  s(i) = \operatorname{clip}\!\left((i + 0.5)\,\frac{N_{\text{src}}}{N_{\text{dst}}} - 0.5,\;\; 0,\;\; N_{\text{src}} - 1\right).
+\]
+\textbf{Separable Keys Bicubic Kernel ($4 \times 4$ neighborhood, tension parameter $a < 0$):}
+\[
+  W(d) =
+  \begin{cases}
+    (a + 2)|d|^3 - (a + 3)|d|^2 + 1, & |d| \le 1, \\
+    a|d|^3 - 5a|d|^2 + 8a|d| - 4a, & 1 < |d| < 2, \\
+    0, & |d| \ge 2.
+  \end{cases}
+\]
+Standard values are $a = -0.5$ (Catmull--Rom cubic, second-order optimal Taylor convergence) and $a = -0.75$ (sharper edge transition similar to OpenCV \code{INTER_CUBIC}). Edge-clamped 1-D weights are normalized via $w_j / \sum_j w_j$ so flat constant regions remain exactly invariant.
+\end{formulabox}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l c c X@{}}
+\toprule
+Method & Support & Continuity & Trade-offs \& Artifacts \\
+\midrule
+Nearest-Neighbor & $1 \times 1$ & Discontinuous ($C^{-1}$) & Preserves exact palette/labels; severe blockiness and jagged diagonals. \\
+Bilinear & $2 \times 2$ & Continuous ($C^0$) & Fast and bounded within local min/max (zero overshoot); blurs fine edges. \\
+Keys Bicubic & $4 \times 4$ & Smooth gradient ($C^1$) & Higher PSNR on smooth natural scenes; negative sidelobes cause slight ringing overshoot around sharp step edges (use \code{clip=True} to keep $[0, 1]$). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Connectivity, Adjacency \& Discrete Distance Metrics (Sec.\ 2.5)}
+
+Let $p = (r_p, c_p) \in \Zbb^2$ and $V$ denote the set of foreground intensity values (e.g., $V = \{1\}$ or \code{True} in binary masks).
+\begin{itemize}
+  \item \textbf{Neighborhoods:} $N_4(p)$ contains the 4 horizontal/vertical neighbors $(r_p \pm 1, c_p), (r_p, c_p \pm 1)$; $N_D(p)$ contains the 4 diagonal corners $(r_p \pm 1, c_p \pm 1)$; and $N_8(p) = N_4(p) \cup N_D(p)$.
+  \item \textbf{Adjacency Rules:} Pixels $p, q$ with $p, q \in V$ are:
+    \begin{itemize}
+      \item \emph{4-adjacent} if $q \in N_4(p)$;
+      \item \emph{8-adjacent} if $q \in N_8(p)$;
+      \item \emph{$m$-adjacent (mixed)} if $q \in N_4(p)$, \textbf{or} ($q \in N_D(p)$ \emph{and} $N_4(p) \cap N_4(q)$ contains no pixels from $V$). $m$-adjacency resolves redundant parallel/crossing path ambiguities in 8-connected thin boundaries.
+    \end{itemize}
+\end{itemize}
+
+\begin{formulabox}[Discrete Distance Metrics \& Lattice Ordering Inequality]
+For $p = (r_p, c_p)$ and $q = (r_q, c_q)$ with $\Delta r = |r_p - r_q|$ and $\Delta c = |c_p - c_q|$:
+\[
+  D_8(p, q) = \max(\Delta r, \Delta c), \qquad
+  D_e(p, q) = \sqrt{\Delta r^2 + \Delta c^2}, \qquad
+  D_4(p, q) = \Delta r + \Delta c.
+\]
+Every metric satisfies nonnegativity, symmetry ($D(p,q)=D(q,p)$), and the triangle inequality. Moreover, everywhere on $\Zbb^2$:
+\[
+  D_8(p, q) \le D_e(p, q) \le D_4(p, q).
+\]
+Notice $D_4 \le r$ forms a rotated diamond, $D_8 \le r$ forms an axis-aligned square, and $D_e \le r$ forms a Euclidean disk.
+\end{formulabox}
+
+\subsection{Multi-Frame Averaging \& Inverse Affine Geometry (Sec.\ 2.6)}
+
+Linearity requires $H(a f_1 + b f_2) = a H(f_1) + b H(f_2)$; point-wise arithmetic obeys additivity/scaling, whereas morphological or order-statistic operators (e.g., $\min$, $\max$, median) are nonlinear.
+
+\begin{formulabox}[Noise Reduction via Arithmetic Frame Averaging (Gonzalez Eq.\ 2-25)]
+Suppose $K$ registered acquisitions satisfy $g_i(x, y) = f(x, y) + \eta_i(x, y)$ where $\eta_i$ has zero mean and uncorrelated pixel variance $\sigma^2$:
+\[
+  \bar{g}(x, y) = \frac{1}{K} \sum_{i=1}^K g_i(x, y)
+  \;\implies\;
+  \mathbb{E}[\bar{g}(x, y)] = f(x, y), \qquad
+  \sigma_{\bar{g}}^2 = \frac{\sigma^2}{K}, \qquad
+  \Delta\text{PSNR} \approx 10\log_{10}(K)\,\text{dB}.
+\]
+Averaging $K = 16$ noisy frames cuts noise MSE by $16\times$ (standard deviation by $4\times$, boosting PSNR by $+12.04\,\text{dB}$).
+\end{formulabox}
+
+\textbf{Homogeneous Affine Transform \& Inverse Mapping:} A 2-D rotation by angle $\theta$ around arbitrary pivot $(c_r, c_c)$ in \code{(row, col)} coordinates uses homogeneous $3 \times 3$ composition:
+\[
+  M =
+  \begin{bmatrix} 1 & 0 & c_r \\ 0 & 1 & c_c \\ 0 & 0 & 1 \end{bmatrix}
+  \begin{bmatrix} \cos\theta & -\sin\theta & 0 \\ \sin\theta & \cos\theta & 0 \\ 0 & 0 & 1 \end{bmatrix}
+  \begin{bmatrix} 1 & 0 & -c_r \\ 0 & 1 & -c_c \\ 0 & 0 & 1 \end{bmatrix}.
+\]
+\emph{Why Forward Mapping Fails:} Scattering integer source pixels $(r, c, 1)^T \mapsto M(r, c, 1)^T$ into output slots leaves unvisited output pixels whenever non-integer coordinates skip grid cells, punching pinhole artifacts inside solid rotated objects. \textbf{Inverse mapping} instead loops over every destination pixel $(r', c')$, evaluates $(r, c, 1)^T = M^{-1}(r', c', 1)^T$, and samples via bilinear interpolation---guaranteeing zero holes whenever $M$ is invertible.
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 2 Visual Experiments (\texttt{ch02\_sampling\_quantization\_interpolation.png})]
+Generated cleanly via \code{experiments/ch02_fundamentals.ipynb}: demonstrates (1) severe high-frequency aliasing on the Zone Plate when subsampling without anti-aliasing, (2) 8-bit down to 2-bit false contouring, (3) nearest vs.\ bilinear vs.\ Keys bicubic edge zooms, and (4) solid-square inverse mapping vs.\ forward-mapping holes.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch02_sampling_quantization_interpolation.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Library Alignment Traps}
+
+\begin{pitfallbox}[Four Critical Chapter 2 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Nearest-Neighbor Alignment Mismatch (\code{cv2} vs.\ \code{skimage}):} \code{cv2.resize(..., interpolation=cv2.INTER_NEAREST)} indexes pixels via top-left truncation \code{floor(i * src / dst)}, whereas \code{skimage.transform.resize(..., order=0, mode="edge", anti_aliasing=False)} uses pixel-center alignment \code{rint((i + 0.5) * src / dst - 0.5)}. \code{dip.fundamentals.resize_nearest} adopts the consistent pixel-center definition so nearest, bilinear, and bicubic share identical geometry! Note: for \emph{bilinear} (\code{order=1}), \code{OpenCV INTER_LINEAR} and \code{skimage} both use pixel-center alignment and match \code{dip.fundamentals.resize_bilinear} to \code{1e-12}.
+  \item \textbf{\code{scipy.ndimage.affine_transform} Takes the Inverse Matrix:} Unlike homogeneous forward conventions, SciPy expects the inverse $2 \times 2$ linear submatrix \code{inv_mat[:2, :2]} plus translation \code{offset=inv_mat[:2, 2]}. \code{dip.fundamentals.affine_transform} accepts the intuitive forward $3 \times 3$ matrix and checks \code{np.linalg.inv(mat)} cleanly (raising \code{ValueError} on singular transforms).
+  \item \textbf{Bicubic Overshoot Outside $[0, 1]$:} Because Keys cubic weights take negative values on $1 < |d| < 2$, ringing around hard step edges can exceed $[0.0, 1.0]$. Pass \code{clip=True} before passing bicubic outputs to display/metric code expecting normalized bounds.
+  \item \textbf{BFS Queue \& Connectivity Labels:} Recursive DFS overflows Python's call stack on megapixel images; \code{connected_components} runs iterative BFS with \code{collections.deque}. Also remember \code{skimage.measure.label} uses \code{connectivity=1} for 4-connected and \code{connectivity=2} for 8-connected in 2-D.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/fundamentals.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.8cm} X@{}}
+\toprule
+\textbf{Function Signature} & \textbf{Contract, Math \& Exceptions} \\
+\midrule
+\code{quantize(image, levels, *, data_range=1.0)} & Requires \code{levels >= 2} and \code{data_range > 0}. Uses \code{to_float64} when \code{data_range == 1.0}; clips to $[0, 1]$ after dividing by \code{data_range}, rounds to $L-1$ bins, and rescales. \\
+\code{downsample(image, factor)} & Requires \code{factor >= 1}. Raw integer strided decimation \code{arr[::factor, ::factor].copy()} without anti-aliasing filter (exposes Moire/aliasing intentionally). \\
+\code{resize_nearest(image, output_shape)} & Pixel-center aligned nearest resampling on 2-D/3-D arrays; matches \code{skimage} \code{order=0, mode="edge", anti_aliasing=False}. \\
+\code{resize_bilinear(image, output_shape)} & Vectorized 2$\times$2 bilinear resampling with pixel-center coordinates; matches both \code{cv2.INTER_LINEAR} and \code{skimage} \code{order=1}. \\
+\code{resize_bicubic(image, output_shape, *, a=-0.5, clip=False)} & Separable two-pass (axis 0 then axis 1) Keys 4$\times$4 cubic convolution with edge clamping and normalized row weights; optionally clips to $[0, 1]$. \\
+\code{rotation_matrix(angle_deg, *, center=(0.0, 0.0))} & Returns $3 \times 3$ homogeneous rotation matrix about \code{center=(cr, cc)} in \code{(row, col)} image axes ($T \cdot R(\theta) \cdot T^{-1}$). \\
+\code{affine_transform(image, matrix, *, output_shape=None, fill_value=0.0)} & Inverse maps each destination pixel via \code{inv(matrix)} and samples bilinearly with out-of-bounds fill \code{fill_value}; raises \code{ValueError} unless $3 \times 3$ and invertible. \\
+\code{average_images(images)} & Computes Gonzalez Eq.~2-25 framewise mean over $\ge 1$ matching-shape frames converted via \code{to_float64}. \\
+\code{connected_components(binary_image, *, connectivity=4)} & 2-D iterative BFS returning \code{(labels: int32, num_labels: int)} with \code{connectivity} in \code{\{4, 8\}}. \\
+\code{distance_map(shape, center, *, metric="euclidean")} & Computes distance grid of positive \code{shape} from \code{center} for \code{"euclidean"} ($D_e$), \code{"cityblock"} ($D_4$), or \code{"chessboard"} ($D_8$). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Chapter 2 resampling comparison, centered inverse affine warp, and discrete topology workflow.}]
+import numpy as np
+from dip.fundamentals import (
+    affine_transform, connected_components, distance_map,
+    downsample, quantize, resize_bicubic, resize_bilinear, resize_nearest, rotation_matrix,
+)
+from dip.utils import make_binary_shapes, make_zone_plate, psnr
+
+# 1. Aliasing via unprefiltered decimation & bicubic vs nearest reconstruction PSNR
+zp = make_zone_plate(256)
+small = downsample(zp, factor=2)                          # raw ::2 stride -> Moire rings
+up_near = resize_nearest(small, zp.shape)
+up_lin = resize_bilinear(small, zp.shape)
+up_cub = resize_bicubic(small, zp.shape, a=-0.5, clip=True)
+print(f"Nearest PSNR={psnr(zp, up_near):.2f} dB, Bicubic PSNR={psnr(zp, up_cub):.2f} dB")
+
+# 2. Inverse-mapped rotation + translation around center (zero interior holes)
+rot = rotation_matrix(25.0, center=(128.0, 128.0))
+shift = np.array([[1.0, 0.0, 4.5], [0.0, 1.0, -3.25], [0.0, 0.0, 1.0]])
+warped = affine_transform(quantize(zp, levels=16), shift @ rot, fill_value=0.0)
+
+# 3. 4- vs 8-connectivity and D8 <= De <= D4 invariant check
+labels4, n4 = connected_components(make_binary_shapes(48), connectivity=4)  # 4 components
+labels8, n8 = connected_components(make_binary_shapes(48), connectivity=8)  # 3 components
+d8, de, d4 = (distance_map((25, 31), (12, 15), metric=m) for m in ("chessboard", "euclidean", "cityblock"))
+assert n4 == 4 and n8 == 3 and np.all(d8 <= de + 1e-12) and np.all(de <= d4 + 1e-12)
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_fundamentals.py})}
+
+\begin{verifybox}[Chapter 2 Automated Unit Test Suite (8/8 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_quantize_levels_and_bounds}: Verifies \code{levels=4} maps $[0, 1]$ ramp exactly to $\{0, \tfrac{1}{3}, \tfrac{2}{3}, 1\}$.
+  \item \code{test_downsample_reduces_dimensions_without_filtering}: Verifies shape $(32, 32)$ and exact raw \code{::4} striding.
+  \item \code{test_resize_nearest_and_bilinear_match_reference_libraries}: Verifies \code{1e-12} parity of \code{resize_nearest} vs.\ \code{skimage} (\code{order=0}) and \code{resize_bilinear} vs.\ BOTH \code{cv2.INTER_LINEAR} and \code{skimage} (\code{order=1}) on 2-D gray and 3-D RGB inputs.
+  \item \code{test_resize_bicubic_invariants_and_smooth_reconstruction}: Confirms constant-image invariance ($0.42$), $[0, 1]$ clipping on RGB, and strictly higher PSNR than \code{resize_nearest} on smooth camera reconstruction.
+  \item \code{test_affine_transform_inverse_mapping_and_scipy_parity}: Verifies identity matrix invariance, \code{1e-12} interior parity vs.\ \code{scipy.ndimage.affine_transform(order=1)}, zero pinhole drops on rotated solid squares, and \code{ValueError} on singular $3 \times 3$ matrices.
+  \item \code{test_average_images_reduces_noise_variance_by_factor_k}: Confirms MSE over $K=16$ Gaussian noisy frames converges to $\sigma^2 / 16$ within \code{2e-4}, plus empty/mismatched-shape guards.
+  \item \code{test_connected_components_4_vs_8_matches_skimage}: Verifies exact label array and component count parity (\code{4} vs.\ \code{3}) against \code{skimage.measure.label(connectivity=1|2)}.
+  \item \code{test_distance_map_ordering_and_euclidean_parity}: Verifies global $D_8 \le D_e \le D_4$ inequality and \code{1e-12} parity vs.\ \code{scipy.ndimage.distance_transform_edt}.
+\end{enumerate}
+Command: \code{pytest tests/test_fundamentals.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Unfiltered Subsampling:} What happens visually when applying \code{downsample(make_zone_plate(256), 4)} directly without blurring, and which theorem predicts it?
+  \\ \emph{Answer:} High-frequency outer chirp rings exceeding the quarter-rate Nyquist limit $\pi/4$ rad/pixel alias backward into coarse low-frequency Moire bullseyes; predicted by the 2-D Nyquist sampling theorem.
+
+  \item \textbf{False Contouring:} Why does quantizing a smooth $[0, 1]$ ramp down to \code{levels=4} create visible abrupt steps even though $\text{MSE}$ looks small?
+  \\ \emph{Answer:} Weber's law and Mach-band lateral inhibition amplify sharp quantized boundaries between wide constant plateaus ($\{0, 1/3, 2/3, 1\}$), making discrete transitions far more salient to human vision than their raw $L_2$ error suggests.
+
+  \item \textbf{Bicubic Boundary Clipping:} Under what condition can \code{resize_bicubic(..., clip=False)} return negative pixel values from a purely nonnegative input image?
+  \\ \emph{Answer:} Near a steep step discontinuity, the negative outer lobes of the Keys cubic kernel ($a < 0$ on $1 < |d| < 2$) induce Gibbs-like undershoot below $0.0$ and overshoot above $1.0$; set \code{clip=True} to clamp back to $[0, 1]$.
+
+  \item \textbf{Noise Averaging Gain:} If a single astronomical sensor exposure has noise variance $\sigma^2 = 0.04$ ($\sigma = 0.2$), how many registered frames $K$ must be averaged to lower noise standard deviation to $\sigma_{\bar{g}} = 0.025$, and what is the dB SNR gain?
+  \\ \emph{Answer:} Target variance reduction factor is $(0.2 / 0.025)^2 = 8^2 = 64$, so $K = 64$ frames; PSNR/SNR increases by $10\log_{10}(64) \approx +18.06\,\text{dB}$.
+
+  \item \textbf{Why Inverse Mapping Over Forward Mapping:} When rotating a $100 \times 100$ binary mask by $37^\circ$, why should an implementation loop over target coordinates $(r', c')$ rather than forward-splatting source $(r, c)$?
+  \\ \emph{Answer:} Rounding forward coordinates skips output pixels due to floating-point discretization gaps, leaving missing black holes inside rotated surfaces. Inverse mapping samples $M^{-1}(r', c', 1)^T$ bilinearly for every output grid location, guaranteeing complete coverage.
+\end{enumerate}
+
+\end{document}

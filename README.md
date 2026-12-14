@@ -50,7 +50,7 @@ dip-python-lab/
 | Chapter | Topic | Module | Status |
 | :---: | :--- | :--- | :--- |
 | 1 | Introduction & Engineering Setup | `dip.utils` · [Overview](docs/ch01_system_overview.md) · [TeX Summary](docs/latex/ch01_summary.tex) · [Cheat Sheet](docs/latex/ch01_cheatsheet.tex) | Complete (6 tests) |
-| 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
+| 2 | Digital Image Fundamentals | `dip.fundamentals` · [TeX Summary](docs/latex/ch02_summary.tex) · [Cheat Sheet](docs/latex/ch02_cheatsheet.tex) | Complete (8 tests) |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
 | 5 | Image Restoration and Reconstruction | `dip.restoration` | Complete (4 tests) |
@@ -136,7 +136,7 @@ Open the repository folder directly in VS Code (`code .`). Workspace settings in
 
 ### LaTeX Study Summaries & Cheat Sheets
 
-Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Build PDFs locally with `make -C docs/latex ch01` (`pdflatex` / `xelatex` / `tectonic`) or generate a self-contained Overleaf bundle with `make -C docs/latex zip`.
+Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Build PDFs locally with `make -C docs/latex ch01` (or `ch02`, `all`) using `pdflatex` / `xelatex` / `tectonic`, or generate a self-contained Overleaf bundle with `make -C docs/latex zip`.
 
 ---
 

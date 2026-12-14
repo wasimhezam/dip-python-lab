@@ -1,0 +1,102 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 2 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 2 Cheat Sheet: Digital Image Fundamentals}{Gonzalez \& Woods (4e), Sec.\ 2.1--2.6 \textbar{} \texttt{dip.fundamentals}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Visual Perception \& Light Model}
+\begin{itemize}
+  \item \textbf{Cones} (photopic, fovea, color) vs.\ \textbf{Rods} (scotopic, peripheral, gray).
+  \item \textbf{Weber ratio:} $\Delta I_c / I \approx 0.01\text{--}0.02 \implies$ brightness scales $\propto \log I$.
+  \item \textbf{Visual traps:} \emph{Mach bands} (edge overshoot) \& \emph{simultaneous contrast} invalidate eyeball grading.
+\end{itemize}
+\begin{formulabox}[Image Formation Model]
+$f(x,y) = i(x,y)\,r(x,y)$, \quad $0 < i < \infty$, \;\; $0 \le r \le 1$.
+\end{formulabox}
+
+\section*{2. Sampling, Aliasing \& Quantization}
+\begin{itemize}
+  \item \textbf{2-D Nyquist:} $\Omega_{sx} > 2\Omega_{x,0},\; \Omega_{sy} > 2\Omega_{y,0}$. Stride-$K$ decimation without LPF folds $|\omega| > \pi/K$ (Moire).
+  \item \textbf{Uniform quantizer ($L \ge 2$):}
+  $\hat{q} = \frac{D}{L-1}\operatorname{round}\!\left((L-1)\operatorname{clip}(f/D,0,1)\right)$. False contouring appears when $b < 4$ ($L < 16$).
+  \item \textbf{Lloyd--Max (Jain Ch.\ 4):} optimal nonuniform MSE quantizer sets $t_k = \frac{r_k+r_{k+1}}{2}$ and $r_k = \mathbb{E}[f \mid f \in [t_{k-1}, t_k)]$.
+\end{itemize}
+
+\section*{3. Topology \& Distance Metrics}
+\begin{itemize}
+  \item \textbf{Adjacency ($p, q \in V$):} $4$-adj ($q \in N_4$), $8$-adj ($q \in N_8$), \textbf{$m$-adj} ($q \in N_4$ or [$q \in N_D$ and $N_4(p)\cap N_4(q) \cap V = \emptyset$]; removes diagonal path ambiguity).
+\end{itemize}
+\begin{formulabox}[Discrete Metrics ($\Delta r=|r_p-r_q|, \Delta c=|c_p-c_q|$)]
+$D_8 = \max(\Delta r, \Delta c) \;\le\; D_e = \sqrt{\Delta r^2 + \Delta c^2} \;\le\; D_4 = \Delta r + \Delta c$.
+\end{formulabox}
+
+\columnbreak
+
+\section*{4. Pixel-Center Interpolation}
+\begin{formulabox}[Aligned Sampling Map \& Keys Cubic Kernel]
+$s(i) = \operatorname{clip}\!\left((i+0.5)\frac{N_{\text{src}}}{N_{\text{dst}}}-0.5,\,0,\,N_{\text{src}}-1\right)$. \\
+$W(d) = \begin{cases} (a+2)|d|^3-(a+3)|d|^2+1, & |d|\le 1 \\ a|d|^3-5a|d|^2+8a|d|-4a, & 1<|d|<2 \end{cases}$
+\end{formulabox}
+\begin{tabularx}{\linewidth}{@{}l c c X@{}}
+\toprule
+\textbf{Kernel} & \textbf{Tap} & \textbf{Reg.} & \textbf{Behavior} \\
+\midrule
+Nearest & $1{\times}1$ & $C^{-1}$ & Exact palette; blocky/jagged \\
+Bilinear & $2{\times}2$ & $C^{0}$ & Zero overshoot; smooths edges \\
+Bicubic & $4{\times}4$ & $C^{1}$ & $a=-0.5$ Catmull--Rom; sharper; clips overshoot if \code{clip=True} \\
+\bottomrule
+\end{tabularx}
+
+\section*{5. Averaging \& Inverse Affine Maps}
+\begin{formulabox}[Frame Averaging \& Centered Rotation ($3 \times 3$)]
+$\bar{g} = \frac{1}{K}\sum_{i=1}^K g_i \implies \sigma_{\bar{g}}^2 = \frac{\sigma^2}{K},\quad \Delta\text{PSNR}=10\log_{10}(K)\,\text{dB}$. \\
+$M = T(c_r,c_c)\,R(\theta)\,T(-c_r,-c_c)$ \quad (in \code{(row, col)} axes).
+\end{formulabox}
+\textbf{Why Inverse Mapping:} Evaluating $M^{-1}(r',c',1)^T$ with bilinear lookup prevents forward-splat interior holes. Requires $\det(M)\neq 0$.
+
+\section*{6. Library Alignment Pitfalls}
+\begin{pitfallbox}[Ch.\ 2 Implementation Traps]
+\begin{itemize}
+  \item \code{cv2.INTER_NEAREST} uses top-left \code{floor(i*src/dst)}, whereas \code{dip} \& \code{skimage(order=0)} use half-pixel center! (\code{cv2.INTER_LINEAR} matches!).
+  \item \code{scipy.ndimage.affine_transform} takes \code{inv_mat[:2,:2]} and \code{offset=inv_mat[:2,2]}; \code{dip} takes forward $3\times 3$ \code{mat}.
+  \item \code{skimage.measure.label}: \code{connectivity=1} is 4-conn., \code{connectivity=2} is 8-conn.
+\end{itemize}
+\end{pitfallbox}
+
+\columnbreak
+
+\section*{7. \texttt{dip.fundamentals} Quick API}
+\begin{practicebox}[Public Functions (\texttt{src/dip/fundamentals.py})]
+\begin{itemize}
+  \item \code{quantize(image, levels, *, data_range=1.0)} (\code{levels >= 2})
+  \item \code{downsample(image, factor)} (\code{factor >= 1}, raw \code{::factor})
+  \item \code{resize_nearest(image, output_shape)} (center-aligned)
+  \item \code{resize_bilinear(image, output_shape)} (2D/3D vectorized)
+  \item \code{resize_bicubic(image, output_shape, *, a=-0.5, clip=False)}
+  \item \code{rotation_matrix(angle_deg, *, center=(0.0, 0.0))}
+  \item \code{affine_transform(image, matrix, *, output_shape=None, fill_value=0.0)}
+  \item \code{average_images(images)} (matching shapes $\ge 1$)
+  \item \code{connected_components(binary_image, *, connectivity=4)}
+  \item \code{distance_map(shape, center, *, metric="euclidean")} (\code{euclidean}, \code{cityblock}, \code{chessboard})
+\end{itemize}
+\end{practicebox}
+
+\section*{8. \texttt{tests/test\_fundamentals.py} (8/8)}
+\begin{verifybox}[Invariants \& Parity Contract]
+(1) 4-level ramp $\{0, 1/3, 2/3, 1\}$, (2) \code{::4} stride shape, (3) \code{1e-12} parity vs.\ \code{skimage} (0/1) \& \code{cv2.INTER_LINEAR}, (4) constant invariance + bicubic PSNR $>$ nearest, (5) SciPy affine interior parity + hole-free rotated square + singular guard, (6) $K=16$ variance $\to \sigma^2/16$, (7) BFS \code{4/3} match vs.\ \code{measure.label}, (8) $D_8 \le D_e \le D_4$ \& EDT parity.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_fundamentals.py -v
+make -C docs/latex ch02   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
