@@ -71,13 +71,15 @@
 \fancyhf{}
 \if@dipcheat
   \pagestyle{empty}
+  \raggedcolumns
+  \sloppy
   \setlength{\parindent}{0pt}
   \setlength{\parskip}{2pt}
   \titleformat{\section}{\small\bfseries\color{dipNavy}}{}{0em}{}[\vspace{-3pt}\color{dipNavy}\titlerule]
   \titlespacing*{\section}{0pt}{5pt}{3pt}
   \titleformat{\subsection}{\footnotesize\bfseries\color{dipTeal}}{}{0em}{}
   \titlespacing*{\subsection}{0pt}{3pt}{1pt}
-  \setlist[itemize]{leftmargin=1.1em, itemsep=1pt, parsep=0pt, topsep=1pt}
+  \setlist[itemize]{leftmargin=1.1em, itemsep=1pt, parsep=0pt, topsep=1pt, before=\raggedright}
   \setlist[enumerate]{leftmargin=1.3em, itemsep=1pt, parsep=0pt, topsep=1pt}
 \else
   \renewcommand{\headrulewidth}{0.4pt}

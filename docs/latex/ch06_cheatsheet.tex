@@ -38,7 +38,7 @@ Achromatic singularities ($R=G=B$ or $I=0$) yield $H=0, S=0$.
 \begin{formulabox}[Di Zenzo Metric Tensor \& Mahalanobis Ellipsoid]
 $g_{xx} = \sum_c (\partial_x f_c)^2$, \;\; $g_{yy} = \sum_c (\partial_y f_c)^2$, \;\; $g_{xy} = \sum_c (\partial_x f_c)(\partial_y f_c)$. \\
 $\theta = \frac{1}{2}\operatorname{atan2}(2g_{xy}, g_{xx}-g_{yy})$, \\
-$F(\theta) = \sqrt{\frac{1}{2}[(g_{xx}+g_{yy})+(g_{xx}-g_{yy})\cos 2\theta + 2g_{xy}\sin 2\theta]}$. \\
+$F(\theta) = \bigl\{\frac{1}{2}[(g_{xx}+g_{yy})+(g_{xx}-g_{yy})\cos 2\theta \\ \hspace*{1.8em} {} + 2g_{xy}\sin 2\theta]\bigr\}^{1/2}$. \\
 $d_{\text{Euc}} = \|z-\mu\|_2$, \quad $d_{\text{Mahal}} = \sqrt{(z-\mu)^T(\Sigma+\text{reg}\,I)^{-1}(z-\mu)}$.
 \end{formulabox}
 Di Zenzo catches \textbf{isoluminant} edges ($Y=\text{const}$ where Sobel $=0$) and scales grayscale by $\sqrt{3}\,|\nabla g|$. Mahalanobis handles correlated color manifolds cleanly.

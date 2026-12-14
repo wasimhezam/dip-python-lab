@@ -18,7 +18,7 @@ $\Phi_{u,v}[x,y] = A^*[u,x] B^*[v,y]$, \quad $\|T\|_F^2 = \|F\|_F^2$.
 \end{formulabox}
 \begin{itemize}
   \item \textbf{DCT-II:} $\alpha(u)\cos\!\bigl(\frac{(2x+1)u\pi}{2N}\bigr)$ ($\alpha_0=\sqrt{1/N}, \alpha_{u>0}=\sqrt{2/N}$); symmetric border $\implies$ top fixed compaction. Matches \code{scipy.fft.dctn(norm="ortho")}.
-  \item \textbf{DST-I:} $\sqrt{\frac{2}{N+1}}\sin(\frac{\pi k m}{N+1})$; matches \code{scipy.fft.dstn(norm="ortho")}.
+  \item \textbf{DST-I:} $\sqrt{\frac{2}{N+1}}\sin(\frac{\pi k m}{N+1})$; matches \code{scipy.fft.dstn} (\code{norm="ortho"}).
   \item \textbf{Unitary DFT:} $\frac{1}{\sqrt{N}} e^{-j2\pi ux/N}$ ($U^H U=I$).
   \item \textbf{WHT ($N=2^k$):} $H_{2k}=\frac{1}{\sqrt{2}}\bigl[\begin{smallmatrix}H_k&H_k\\H_k&-H_k\end{smallmatrix}\bigr]$. Natural matches \code{scipy.linalg.hadamard}; \textbf{sequency} sorts by zero-crossings $0..N-1$.
   \item \textbf{Haar ($N=2^k$):} localized steps $2^{p/2}/\sqrt{N}$. \textbf{Slant ($N=2^k$):} row~1 is discrete linear ramp.

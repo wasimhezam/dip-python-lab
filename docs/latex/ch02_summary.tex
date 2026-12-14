@@ -50,9 +50,9 @@ Real physical scenes illuminated by source intensity $i(x, y)$ and reflected (or
 \[
   f(x, y) = i(x, y)\,r(x, y), \qquad
   0 < i(x, y) < \infty, \qquad
-  0 \le r(x, y) \le 1 \;\; (\text{reflectance } \to 0 \text{ total absorption}, \; 1 \text{ total reflection}).
+  0 \le r(x, y) \le 1,
 \]
-Note that taking logarithms decouples illumination from surface reflectance ($\ln f = \ln i + \ln r$), forming the theoretical foundation for Chapter~4 homomorphic frequency filtering.
+where reflectance $r \to 0$ indicates total absorption and $r \to 1$ indicates total reflection. Taking logarithms decouples illumination from surface reflectance ($\ln f = \ln i + \ln r$), forming the theoretical foundation for Chapter~4 homomorphic frequency filtering.
 \end{formulabox}
 
 Physical acquisition falls into three sensor geometries: (1) single sensing element + 2-D mechanical stage, (2) linear sensor strip scanning one axis at a time (document/CT gantry), and (3) 2-D focal-plane CCD/CMOS array capturing a full spatial frame instantaneously without motion.

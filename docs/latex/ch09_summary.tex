@@ -72,7 +72,7 @@ Standard dilation grows unconstrained across whole images; \emph{geodesic recons
 Iterating until $F^{(k+1)} = F^{(k)}$ yields reconstruction by dilation $R_G^D(F)$ or erosion $R_G^E(F)$, enabling two exact global utilities:
 \begin{itemize}
   \item \textbf{Automatic Hole Filling (\code{fill_holes}):} Seed border frame pixels of complement $A^c$, flood background interior via $R_{A^c}^D(\text{seed})$ using \textbf{4-connected \code{cross_se(3)}}, and invert back: enclosed cavities (unreachable from edges) are filled identically to \code{scipy.ndimage.binary_fill_holes}.
-  \item \textbf{Clear Border Components (\code{clear_border}):} Seed foreground pixels touching the frame edges, run $R_A^D(\text{seed})$ using 8-connected \code{square_se(3)} to capture whole border objects, and subtract $A \setminus R_A^D(\text{seed})$ (matching \code{skimage.segmentation.clear_border}).
+  \item \textbf{Clear Border Components (\code{clear_border}):} Seed foreground pixels touching frame edges, run $R_A^D(\text{seed})$ using 8-connected \code{square_se(3)} to capture whole border objects, and subtract $A \setminus R_A^D(\text{seed})$ (matching \code{skimage} \code{clear_border}).
 \end{itemize}
 
 \subsection{Grayscale Gradient \& White / Black Top-Hat Transforms (Sec.\ 9.8)}

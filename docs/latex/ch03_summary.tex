@@ -235,8 +235,8 @@ Command: \code{pytest tests/test_spatial.py -v}
   \item \textbf{Separable Complexity Speedup:} How many multiply-accumulate operations per pixel does a $15 \times 15$ Gaussian filter require directly versus via \code{convolve2d_separable}? Is a $3 \times 3$ 8-neighbor Laplacian separable?
   \\ \emph{Answer:} Direct 2-D: $15 \times 15 = 225$ MACs/pixel; SVD 1-D passes: $15 + 15 = 30$ MACs/pixel ($7.5\times$ reduction). The $3 \times 3$ Laplacian has two nonzero singular values ($\text{rank} = 2$), so it is \emph{not} separable.
 
-  \item \textbf{SciPy Reflection Bug:} If you write \code{ndimage.median_filter(img, size=3, mode="reflect")}, why does it disagree near borders with \code{np.pad(..., mode="reflect")}?
-  \\ \emph{Answer:} \code{scipy.ndimage} \code{mode="reflect"} repeats the border pixel (\code{d c b a | a b c d}), whereas \code{np.pad(..., mode="reflect")} mirrors about the border pixel without duplicating it (\code{d c b | a b c d}), which corresponds to \code{scipy.ndimage} \code{mode="mirror"} and \code{cv2.BORDER_REFLECT_101}.
+  \item \textbf{SciPy Reflection Bug:} Why does \code{ndimage.median_filter} with \code{size=3} and \code{mode="reflect"} disagree near borders with \code{np.pad} \code{mode="reflect"}?
+  \\ \emph{Answer:} \code{scipy.ndimage} repeats edge pixels (\code{d c b a | a b c d}) under \code{mode="reflect"}, whereas \code{np.pad} mirrors without duplication (\code{d c b | a b c d}), matching SciPy \code{mode="mirror"} and OpenCV \code{BORDER_REFLECT_101}.
 
   \item \textbf{Why Smooth the Sobel Gradient in Sec.\ 3.8:} In \code{combine_spatial_enhancement}, why multiply \code{-nabla^2 f} by a $5 \times 5$ \emph{box-smoothed} Sobel gradient mask instead of using raw \code{sobel} or adding raw \code{laplacian} directly?
   \\ \emph{Answer:} Raw Laplacian adds high-frequency amplification everywhere (blowing up flat-region speckle/noise), whereas an unsmoothed Sobel edge mask is thin and fragile under noise; blurring the gradient creates smooth weighting halos around true object boundaries while driving weights near zero on uniform flats.

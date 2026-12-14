@@ -39,7 +39,7 @@ ch12: ch12_summary.pdf ch12_cheatsheet.pdf
 		exit 1; \
 	fi
 	@case "$(notdir $(TEX_ENGINE))" in \
-		tectonic) tectonic "$<" ;; \
+		tectonic) "$(TEX_ENGINE)" "$<" ;; \
 		*) $(TEX_ENGINE) -interaction=nonstopmode "$<" && $(TEX_ENGINE) -interaction=nonstopmode "$<" ;; \
 	esac
 

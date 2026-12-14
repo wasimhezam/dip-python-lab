@@ -40,13 +40,13 @@ There is no rigid analytical boundary between image processing and computer visi
 
 \begin{center}
 \renewcommand{\arraystretch}{1.22}
-\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l l X@{}}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X@{}}
 \toprule
 Tier & Input $\to$ Output & Typical Operations & Repo Mapping \\
 \midrule
-Low-Level & Image $\to$ Image & Noise suppression, contrast stretching, sharpening, deconvolution, deblurring & Chapters 2--9 (\code{fundamentals}, \code{spatial}, \code{frequency}, \code{restoration}, \code{color}, \code{transforms}, \code{compression}, \code{morphology}) \\
-Mid-Level & Image $\to$ Attributes & Edge/region segmentation, connected components, boundary/texture/shape descriptors & Chapters 9--11 (\code{morphology}, \code{segmentation}, \code{features}) \\
-High-Level & Attributes $\to$ Meaning & Template matching, Bayesian/statistical classification, neural networks, scene understanding & Chapters 11--12 (\code{features}, \code{classification}) \\
+Low-Level & Img $\to$ Img & Noise suppression, contrast stretching, sharpening, deconvolution, deblurring & Ch.\ 2--9 (\code{fundamentals}, \code{spatial}, \code{frequency}, \code{restoration}, \code{color}, \code{transforms}, \code{compression}, \code{morphology}) \\
+Mid-Level & Img $\to$ Attr & Edge/region segmentation, connected components, boundary/texture/shape descriptors & Ch.\ 9--11 (\code{morphology}, \code{segmentation}, \code{features}) \\
+High-Level & Attr $\to$ Label & Template matching, Bayesian/statistical classification, neural nets, scene understanding & Ch.\ 11--12 (\code{features}, \code{classification}) \\
 \bottomrule
 \end{tabularx}
 \end{center}
