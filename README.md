@@ -24,7 +24,7 @@ dip-python-lab/
 ├── CITATION.cff                # GitHub citation metadata ("Cite this repository")
 ├── Dockerfile                  # Reproducible OCI container image for GHCR Packages
 ├── .github/workflows/          # GitHub Actions CI, Release & GHCR package automation
-├── docs/                       # Roadmap, MATLAB pitfalls & LaTeX study guides
+├── docs/                       # Roadmap, MATLAB pitfalls, presentation brief & LaTeX guides
 │   └── latex/                  # Portable .tex summaries, cheat sheets & Makefile (Ch. 1–12)
 ├── src/dip/                    # From-scratch NumPy/SciPy modules organized by chapter
 │   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
@@ -64,7 +64,7 @@ dip-python-lab/
 
 **All 12 chapters complete — 73/73 automated `pytest` invariants & library-parity checks passing.**
 
-See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, and [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions.
+See [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) for the complete 12-chapter specification (sections, companion depth, tests, and GitHub artifacts), [docs/chapter_roadmap.md](docs/chapter_roadmap.md) for the quick module summary, [docs/matlab_to_python_pitfalls.md](docs/matlab_to_python_pitfalls.md) for indexing, dtype, padding, and FFT conventions, and [docs/wednesday_presentation_brief.md](docs/wednesday_presentation_brief.md) for the chapter-by-chapter methodology report and presentation walk-through.
 
 ---
 
