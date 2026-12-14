@@ -1,0 +1,179 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 11: Feature Extraction}
+
+\begin{document}
+
+\dipbanner{Chapter 11: Feature Extraction}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 11.1--11.7 \textbar{} Companion: Sonka Ch.\ 8 \& 10 (Shape / SIFT + RANSAC) \textbar{} Module: \texttt{src/dip/features.py}}
+
+\section{Scope, Learning Goals \& Pipeline Role}
+
+Feature extraction sits at the crucial bridge between segmented binary masks/intensity patches (Ch.~10) and statistical/neural classification (Ch.~12). Rather than comparing raw coordinate grids pixel by pixel, Chapter~11 constructs descriptors invariant to translation, uniform scaling, rotation, reflection polarity, illumination changes, and viewpoint shifts---spanning boundary chain codes, Fourier harmonics, topological Euler numbers, Hu's 7 central moments, Haralick GLCM textures, SVD PCA subspaces, Harris--Stephens corners, and Difference-of-Gaussians (DoG) scale-space keypoints paired with SIFT+RANSAC matching.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Extract closed 8-connected contours via Moore-Neighbor tracing (Jacob's stopping rule), Freeman 8-chain codes, $90^\circ$-invariant modulo-8 first differences, and start-invariant shape numbers.
+  \item Normalize 1-D complex contour DFTs into Fourier descriptors strictly invariant to translation, uniform scale, planar rotation, and boundary start-point shift.
+  \item Derive compactness, circularity, covariance-eigenvalue eccentricity, Euler number ($C - H$), Hu's 7 moment invariants ($\phi_1..\phi_6$ vs.\ skew-sensitive $\phi_7$), and 6 Haralick GLCM second-order texture metrics.
+  \item Explain how Harris structure-tensor eigenvalues separate corners ($R \gg 0$) from straight edges ($R < 0$) and flats ($R \approx 0$), and localize 26-neighbor 3-D DoG extrema + SIFT ratio/RANSAC alignment.
+  \item Verify all 15 exports in \code{dip.features} and all 8 parity/invariance tests in \code{tests/test_features.py}.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 11.1--11.7 \& Sonka Ch.\ 8, 10)}
+
+\subsection{Boundary Tracing, Freeman Chain Codes \& Fourier Descriptors (Sec.\ 11.1--11.2)}
+
+\begin{formulabox}[Shape Number Normalization \& Invariant Fourier Descriptors]
+\textbf{1. Freeman 8-Chain Code \& Shape Number:} Encode closed boundary steps $(dr, dc)$ cleanly via directions $0..7$ ($0=\text{E}, 1=\text{NE}, \dots, 7=\text{SE}$). Modulo-8 cyclic differences $d_i = (c_{i+1} - c_i) \bmod 8$ yield $90^\circ$ rotation invariance; selecting the lexicographically smallest cyclic rotation $\min_s \operatorname{roll}(d, -s)$ defines the start-independent \textbf{shape number}.
+
+\textbf{2. Complex Fourier Descriptors (Sec.\ 11.2.3):} Parameterize closed contour $(r_k, c_k)$ as $z_k = c_k + j r_k \xrightarrow{\text{DFT}} a(u)$:
+\begin{itemize}
+  \item \textbf{Translation invariance:} Set DC $a(0) \leftarrow 0$ (shifts only origin centroid).
+  \item \textbf{Uniform scaling invariance:} Divide $a(u)$ by fundamental amplitude $|a(1)|$.
+  \item \textbf{Rotation \& starting-point invariance:} Take element-wise modulus $|a(u)| / |a(1)|$ since rotation scales by $e^{j\theta}$ and circular start shift multiplies by $e^{-j 2\pi u k_0 / N}$---both unit modulus! Retaining only $K$ centered low harmonics smoothly filters rough high-frequency perimeter jaggedness.
+\end{itemize}
+\end{formulabox}
+
+\subsection{Region Descriptors, Hu Moments \& GLCM Texture (Sec.\ 11.4--11.5)}
+
+For a binary mask $R$, area $A = |R|$, boundary perimeter $P$, and spatial covariance eigenvalues $\lambda_0 \ge \lambda_1 \ge 0$:
+\[
+  \text{Compactness} = \frac{P^2}{A}, \qquad
+  \text{Circularity} = \min\!\left(\frac{4\pi A}{P^2},\; 1\right), \qquad
+  \text{Eccentricity} = \sqrt{1 - \frac{\lambda_1}{\lambda_0}}, \qquad
+  \text{Euler } E = C - H,
+\]
+where $C$ is 8-connected foreground count and $H$ is 4-connected hole count (so solid disc $\implies E=1$, ring $\implies E=0$).
+
+\begin{formulabox}[Hu's 7 Orthogonal Moments \& Haralick GLCM Features]
+Scale-normalized central moments $\eta_{pq} = \mu_{pq} / m_{00}^{1 + (p+q)/2}$ yield Hu invariants $\phi_1 \dots \phi_7$ ($\phi_1 = \eta_{20} + \eta_{02}$, $\phi_2 = (\eta_{20}-\eta_{02})^2 + 4\eta_{11}^2$, etc.). Under mirror reflection (\code{fliplr}), $\phi_1..\phi_6$ remain invariant whereas skew invariant $\phi_7$ flips sign ($\phi_7 \mapsto -\phi_7$). Compare scales stably via signed log transform $-\operatorname{sign}(\phi_k)\log_{10}|\phi_k|$.
+
+From normalized $L \times L$ GLCM probability $p_{ij}$ at offset $(dr, dc) = (\lfloor d\sin\theta\rceil, \lfloor d\cos\theta\rceil)$:
+\begin{align*}
+  \text{Contrast} &= \sum_{i,j} (i-j)^2 p_{ij}, &
+  \text{Dissimilarity} &= \sum_{i,j} |i-j| p_{ij}, &
+  \text{Homogeneity} &= \sum_{i,j} \frac{p_{ij}}{1 + (i-j)^2}, \\
+  \text{ASM} &= \sum_{i,j} p_{ij}^2, &
+  \text{Energy} &= \sqrt{\text{ASM}}, &
+  \text{Correlation} &= \sum_{i,j} \frac{(i-\mu_i)(j-\mu_j)\,p_{ij}}{\sigma_i \sigma_j}.
+\end{align*}
+\end{formulabox}
+
+\subsection{SVD PCA Subspaces, Harris Corners \& DoG/SIFT + RANSAC (Sec.\ 11.5--11.7)}
+
+\begin{formulabox}[PCA Subspace, Harris Structure Tensor \& 26-Neighbor DoG Extrema]
+\textbf{1. SVD PCA:} Given $(N, D)$ data $X$ centered at $\mu$, SVD $X - \mu = U \Sigma V^T$ produces principal directions $V_k^T$ with explained sample variance $\lambda_k = \sigma_k^2 / (N - 1)$, embedding $Z = U_k \Sigma_k$, and exact subspace recovery $\hat{X} = Z V_k^T + \mu$.
+
+\textbf{2. Harris--Stephens Corner Detector (Sec.\ 11.6):} Build Gaussian-smoothed structure tensor $M = G_\sigma * \begin{bsmallmatrix} I_x^2 & I_x I_y \\ I_x I_y & I_y^2 \end{bsmallmatrix}$ and score ($0 < k < 0.25$, default $0.04$):
+\[
+  R = \det(M) - k\,\bigl(\operatorname{tr}(M)\bigr)^2 = \lambda_1\lambda_2 - k(\lambda_1 + \lambda_2)^2.
+\]
+\emph{Classification regimes:} Flat ($|R| \approx 0$); straight edge ($\lambda_1 \gg \lambda_2 \approx 0 \implies R < 0$ strictly!); sharp corner ($\lambda_1, \lambda_2 \gg 0 \implies R \gg 0$).
+
+\textbf{3. DoG Extrema \& SIFT+RANSAC (Sec.\ 11.7, Sonka Ch.\ 10):} Difference-of-Gaussians pyramid $D_i = G_{\sigma_{i+1}} * f - G_{\sigma_i} * f$ approximates scale-normalized LoG; keypoints $(r, c, \sigma)$ must exceed threshold and strictly dominate all 26 neighbors in their $3\times 3\times 3$ space-scale cube. Filtering SIFT descriptor matches via Lowe's ratio ($d_1 < 0.75\,d_2$) + RANSAC recovers homography matrices robustly despite outliers.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Chapter 11 Invariance \& Keypoint Matching (\texttt{ch11\_invariance\_and\_matching.png})]
+Generated by \code{experiments/ch11_feature_extraction.ipynb}: visualizes Fourier shape truncation ($N \to 16 \to 4$ harmonics), similarity invariance across rotated/scaled Hu moments, and Harris + SIFT + RANSAC geometric registration.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch11_invariance_and_matching.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Parity Details}
+
+\begin{pitfallbox}[Four Critical Chapter 11 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Moore Tracing Diagonal Backtrack Guard:} Stepping cleanly around concave 1-pixel binary corners requires backtracking along the previous empty neighbor. When moving diagonally from \code{cur} to \code{nxt}, that backtrack offset can occasionally sit $2$ pixels away unless checked against \code{_CW_OFFSETS}; fall back safely to opposite step \texttt{(idx + 4) \% 8} to avoid \code{ValueError}!
+  \item \textbf{Deterministic Sign Alignment in SVD PCA:} SVD singular vectors are unique only up to simultaneous sign flips $(-u_i, -v_i)$. Flipping signs based on max-magnitude element of each $U$ column (mirroring \code{sklearn.utils.extmath.svd_flip}) ensures exact projection parity with \code{sklearn.decomposition.PCA}.
+  \item \textbf{GLCM Angle Coordinate Sign Convention:} \code{skimage.feature.graycomatrix} computes offsets along \code{(row, col)} using \code{dr = +round(d * sin(theta))} and \code{dc = +round(d * cos(theta))} (so $+45^\circ$ steps \emph{down-right}, not up-right!). Matching this convention gives \code{1e-12} parity across all 6 Haralick props.
+  \item \textbf{Straight Edges Have Negative Harris Response:} Remember $R = \lambda_1\lambda_2 - k(\lambda_1+\lambda_2)^2 < 0$ along straight edges where $\lambda_2 \approx 0$---testing \code{resp[edge] < 0} explicitly separates corners from edges!
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/features.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.0cm} X@{}}
+\toprule
+\textbf{Function Signature} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{trace_boundary(mask)} & Moore-Neighbor clockwise outer contour tracer returning ordered \code{(N, 2)} \code{(row, col)} array. \\
+\code{freeman_chain_code(contour)}, \code{chain_first_difference(code)}, \code{shape_number(code)} & Extracts 8-directions \code{0..7}, modulo-8 rotation-invariant diff, and min-lex start-invariant shape number. \\
+\code{fourier_descriptors(contour, *, normalize=False)}, \code{reconstruct_from_fourier(desc, *, num_harmonics=None)} & Complex contour DFT ($a(0)=0, /|a(1)|, |\cdot|$ normalization) \& low-harmonic contour smoothing. \\
+\code{region_descriptors(mask)} & Returns \code{area}, \code{perimeter}, \code{compactness}, \code{circularity}, \code{eccentricity}, and \code{euler_number}. \\
+\code{hu_moments(img)}, \code{log_hu_moments(img)} & Exact normalized central moments $\phi_1..\phi_7$ (\code{1e-12} vs.\ \code{skimage}) \& signed $\log_{10}$ transform. \\
+\code{glcm_matrix(img, *, distances=(1,), angles_deg=(0.0,), levels=16, symmetric=True, normed=True)}, \code{glcm_features(glcm)} & Quantized GLCM tensor matching \code{skimage.feature.graycomatrix} + 6 Haralick features (\code{contrast}, \code{dissimilarity}, \code{homogeneity}, \code{energy}, \code{ASM}, \code{correlation}). \\
+\code{pca_fit_transform(samples, *, n_components=None)}, \code{pca_reconstruct(proj, comps, mean)} & Sign-aligned SVD subspace PCA matching \code{sklearn} variances \& inverse projection. \\
+\code{harris_corners(img, *, k=0.04, sigma=1.5, threshold_ratio=0.02, min_distance=5)} & Returns \code{(response_map, sorted_peaks_rc)} with Euclidean minimum-distance NMS. \\
+\code{dog_scale_space_keypoints(img, *, sigmas=(1.0..4.0), contrast_thresh=0.02)} & Vectorized 26-neighbor 3-D DoG extrema detector returning \code{(row, col, sigma)}. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Fourier shape normalization, GLCM parity, and Harris/DoG keypoint extraction.}]
+import numpy as np
+from dip.features import (
+    dog_scale_space_keypoints, fourier_descriptors, glcm_features, glcm_matrix,
+    harris_corners, hu_moments, shape_number, trace_boundary,
+)
+from dip.utils import make_binary_shapes
+
+# 1. Start- & 90-deg rotation-invariant shape number and Hu moments
+fg = make_binary_shapes(64)
+sn = shape_number(trace_boundary(fg))
+phi = hu_moments(fg.astype(np.float64))
+
+# 2. GLCM texture matrix & 6 Haralick properties
+img_q = np.random.default_rng(11).integers(0, 16, size=(48, 48), dtype=np.uint8)
+props = glcm_features(glcm_matrix(img_q, distances=(1, 2), angles_deg=(0.0, 90.0), levels=16))
+
+# 3. Harris corners suppress edges while picking vertices cleanly
+sq = np.zeros((64, 64), dtype=np.float64); sq[16:48, 16:48] = 1.0
+resp, peaks = harris_corners(sq, sigma=1.5, threshold_ratio=0.1, min_distance=8)
+assert len(peaks) == 4 and resp[32, 16] < 0.0
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_features.py})}
+
+\begin{verifybox}[Chapter 11 Automated Unit Test Suite (8/8 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_boundary_chain_code_and_shape_number_rotation_invariance}: Verifies Moore contour closure (\code{sum diffs == [0,0]}), $90^\circ$ and start-roll invariance of \code{shape_number}, and empty-mask \code{ValueError}.
+  \item \code{test_fourier_descriptors_normalization_and_harmonic_reconstruction}: Shows $4 < 16 < \text{full}$ harmonic reconstruction error monotonic drop ($<10^{-10}$) and \code{1e-10} similarity invariance after translation, $2.3\times$ scale, $37^\circ$ rotation, and start shift.
+  \item \code{test_region_descriptors_geometry_and_euler_number}: Confirms disc ($E=1$, high circularity, low eccentricity), ring ($E=0$), and elongated bar (eccentricity $> 0.95$).
+  \item \code{test_hu_moments_parity_and_similarity_invariance}: Checks \code{1e-12} parity with \code{skimage.measure.moments_hu}, \code{1e-11} exact $90^\circ$ rotation invariance, continuous similarity invariance ($<0.05$ log error), and $\phi_7$ reflection sign flip.
+  \item \code{test_glcm_matrix_and_features_parity_with_skimage}: Verifies \code{1e-12} parity against \code{graycomatrix} (symmetric/asymmetric, normed/unnormed) and all 6 \code{graycoprops}.
+  \item \code{test_pca_fit_transform_and_reconstruction_parity_with_sklearn}: Confirms \code{1e-10} variance \& inverse-transform parity vs.\ \code{sklearn.decomposition.PCA} and \code{1e-12} full-rank recovery.
+  \item \code{test_harris_corners_detects_vertices_and_suppresses_edges}: Zero flat response, $0$ edge detections, all $4$ square corners localized within $2.5\,\text{px}$, and strictly negative $R$ on edge midpoints.
+  \item \code{test_dog_scale_space_and_opencv_sift_ransac_matching}: Localizes dual-scale Gaussian extrema ($\le 1.5\,\text{px}$) and aligns $18^\circ$-rotated, $0.88\times$-scaled camera via \code{cv2.SIFT_create} + ratio test + RANSAC homography ($\le 2.5\,\text{px}$).
+\end{enumerate}
+Command: \code{pytest tests/test_features.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Fourier Normalization Steps:} Why does normalizing complex Fourier descriptors require dividing by $|a[1]|$ \emph{and} discarding phase ($\lvert\cdot\rvert$), while zeroing $a[0]$?
+  \\ \emph{Answer:} Spatial translation shifts only DC term $a[0]$; scaling contour by $s$ scales every $a[u]$ by $s$, removed by dividing by $|a[1]|$; rotating contour by $\theta$ multiplies $a[u]$ by $e^{j\theta}$ and shifting start point by $k_0$ multiplies by $e^{-j2\pi u k_0/N}$---both leave moduli $|a[u]|/|a[1]|$ untouched!
+
+  \item \textbf{Hu Moment Parity Under Reflection:} When flipping an asymmetric silhouette left-to-right (\code{np.fliplr}), how do $\phi_1..\phi_6$ behave compared to $\phi_7$?
+  \\ \emph{Answer:} $\phi_1..\phi_6$ are symmetric polynomial combinations invariant under both proper rotations and reflections, whereas $\phi_7$ is a skew determinant designed specifically to invert sign ($\phi_7 \mapsto -\phi_7$), distinguishing mirror-image enantiomorphs!
+
+  \item \textbf{Harris Trace-vs-Determinant Discriminant:} Explain geometrically why setting $R = \det(M) - k(\operatorname{tr}(M))^2$ distinguishes a corner from a bright straight edge.
+  \\ \emph{Answer:} Along a straight edge, gradients point solely across the normal axis ($\lambda_1 \gg \lambda_2 \approx 0$), giving $\det(M) = \lambda_1\lambda_2 \approx 0$ while $-k(\lambda_1)^2 < 0$ drives $R$ strictly negative. Only corners exhibit large orthogonal gradients ($\lambda_1, \lambda_2 \gg 0$), making $\det(M) > k(\lambda_1+\lambda_2)^2$.
+
+  \item \textbf{GLCM Angle Parameter Disambiguation:} In \code{glcm_matrix}, why do $\theta = 0^\circ$ and $\theta = 90^\circ$ produce step offsets $(dr, dc) = (0, d)$ and $(d, 0)$?
+  \\ \emph{Answer:} Following \code{skimage}, rows grow downward ($dr = \lfloor d\sin\theta\rceil$) and columns rightward ($dc = \lfloor d\cos\theta\rceil$): $0^\circ$ checks horizontal column neighbors $(0, +d)$, while $+90^\circ$ steps down along image rows $(+d, 0)$.
+
+  \item \textbf{Topographic Euler Sanity Check:} If a binary threshold mask contains two filled disks and one solid washer with two interior holes punched cleanly, what does \code{region_descriptors} return for \code{euler_number}?
+  \\ \emph{Answer:} Total connected foreground objects $C = 3$ minus total 4-connected interior holes $H = 2$ gives $E = C - H = 3 - 2 = 1$.
+\end{enumerate}
+
+\end{document}

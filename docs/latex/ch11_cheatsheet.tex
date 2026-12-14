@@ -1,0 +1,72 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 11 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 11 Cheat Sheet: Feature Extraction}{Gonzalez \& Woods (4e), Sec.\ 11.1--11.7 \textbar{} \texttt{dip.features}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Boundaries, Chain \& Fourier Desc.}
+\begin{itemize}
+  \item \textbf{Moore Tracing:} Top-left FG seed, West BG backtrack (\code{4}), clockwise 8-sweep, Jacob stop (\code{cur==start} and \code{nxt==first_next}).
+  \item \textbf{Freeman Chain ($0..7$):} Modulo-8 diff $d_i=(c_{i+1}-c_i)\bmod 8$ $\implies 90^\circ$-rot invariant; min cyclic shift $\implies$ \textbf{shape number}.
+\end{itemize}
+\begin{formulabox}[Complex Fourier Descriptors ($z_k = c_k + j r_k \to a(u)$)]
+Translation: $a(0)\leftarrow 0$; Scale: $\div |a(1)|$; Rot/Start: $|a(u)| / |a(1)|$.
+\end{formulabox}
+
+\section*{2. Regions, Hu Moments \& GLCM}
+\begin{itemize}
+  \item \textbf{Regions:} Compactness $P^2/A$, Circ.\ $\min(4\pi A/P^2, 1)$, Ecc.\ $\sqrt{1-\lambda_1/\lambda_0}$, \textbf{Euler} $E = C_8 - H_4$.
+  \item \textbf{Hu 7 Moments ($\eta_{pq} = \mu_{pq}/m_{00}^{1+(p+q)/2}$):} $\phi_1..\phi_6$ similarity+mirror invariant; $\phi_7$ flips sign on reflection (\code{log_hu_moments} compares logs).
+  \item \textbf{GLCM ($dr=\lfloor d\sin\theta\rceil, dc=\lfloor d\cos\theta\rceil$):} Contrast, Dissimilarity, Homogeneity, ASM, Energy ($\sqrt{\text{ASM}}$), Correlation.
+\end{itemize}
+
+\columnbreak
+
+\section*{3. PCA, Harris \& DoG / SIFT+RANSAC}
+\begin{formulabox}[Subspace PCA \& Harris Tensor]
+\textbf{PCA:} $X-\mu = U\Sigma V^T \implies \lambda_k=\sigma_k^2/(N-1)$, $Z=U_k\Sigma_k$, $\hat{X}=Z V_k^T+\mu$. \\
+\textbf{Harris ($M = G_\sigma * \nabla f \nabla f^T$):} $R = \det(M) - k\,(\operatorname{tr} M)^2$ ($k=0.04$).
+\end{formulabox}
+\begin{itemize}
+  \item \textbf{Harris Regimes:} Flat ($|R|\approx 0$), Edge ($\lambda_1\gg\lambda_2 \implies R<0$), Corner ($\lambda_1,\lambda_2\gg 0 \implies R\gg 0$, NMS via \code{min_distance}).
+  \item \textbf{DoG + SIFT:} Strict 26-neighbor extrema in $3{\times}3{\times}3$ $(r,c,\sigma)$ cube; Lowe ratio ($d_1 < 0.75\,d_2$) + RANSAC homography handles outliers cleanly.
+\end{itemize}
+
+\section*{4. Critical Pitfalls}
+\begin{pitfallbox}[Ch.\ 11 Traps]
+\begin{itemize}
+  \item Use \code{svd_flip} sign convention on PCA columns to match \code{sklearn}.
+  \item Fall back to \texttt{(idx+4)\%8} diagonal backtrack in Moore boundary corners.
+\end{itemize}
+\end{pitfallbox}
+
+\columnbreak
+
+\section*{5. \texttt{dip.features} API (15 Exports)}
+\begin{practicebox}[Signatures (\texttt{src/dip/features.py})]
+\begin{itemize}
+  \item \textbf{Boundary:} \code{trace_boundary}, \code{freeman_chain_code}, \code{chain_first_difference}, \code{shape_number}, \code{fourier_descriptors}, \code{reconstruct_from_fourier}.
+  \item \textbf{Region/Tex:} \code{region_descriptors}, \code{hu_moments}, \code{log_hu_moments}, \code{glcm_matrix}, \code{glcm_features}.
+  \item \textbf{Sub/Keypts:} \code{pca_fit_transform}, \code{pca_reconstruct}, \code{harris_corners}, \code{dog_scale_space_keypoints}.
+\end{itemize}
+\end{practicebox}
+
+\section*{6. \texttt{tests/test\_features.py} (8/8)}
+\begin{verifybox}[Verified Suite \& Commands]
+(1) Moore closure, shape-number roll/$90^\circ$ inv.; (2) FD harmonic error \& similarity inv.; (3) disc/ring/bar Euler; (4) \code{moments_hu} \code{1e-12} parity \& $\phi_7$ flip; (5) GLCM/6 Haralick \code{1e-12} parity; (6) \code{sklearn} PCA \code{1e-10} parity; (7) 4 corners \& edge $R<0$; (8) DoG extrema + SIFT/RANSAC warp align.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_features.py -v
+make -C docs/latex ch11   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}
