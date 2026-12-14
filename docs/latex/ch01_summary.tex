@@ -1,0 +1,295 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 1: Introduction \& Engineering Architecture}
+
+\begin{document}
+
+\dipbanner{Chapter 1: Introduction \& Open-Source Engineering Setup}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 1.1--1.5 \textbar{} Companion Refs: Jain (1989), Sonka et al.\ (2015), DIPUM3E \textbar{} Module: \texttt{src/dip/utils.py}}
+
+\section{Scope, Learning Goals \& Repository Role}
+
+Chapter~1 establishes the mathematical definition of a digital image, delineates the boundary between image processing and high-level computer vision, surveys electromagnetic and non-electromagnetic sensing modalities, and organizes the ten canonical processing stages around a shared domain \emph{Knowledge Base}. In \texttt{dip-python-lab}, this conceptual framework translates directly into clean-room Python~3.11+ software engineering: deterministic data-type scaling, quantitative fidelity evaluation, synthetic calibration phantoms, and reproducible unit verification in \code{src/dip/utils.py}.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Formulate a monochrome or multi-channel digital image as a sampled, quantized 2-D function $f(x, y)$ and classify operations along the Low-, Mid-, and High-level continuum.
+  \item Relate sensing modalities to photon energy $E = h\nu = hc/\lambda$ across and beyond the electromagnetic spectrum (ultrasound, electron microscopy, synthetic phantoms).
+  \item Map the 10-stage pipeline (Gonzalez \& Woods, Fig.~1.23) and physical system architecture (Fig.~1.24) to exact memory budgets and Python modules in \texttt{dip-python-lab}.
+  \item Eliminate subtle MATLAB-to-Python translation bugs (0-based indexing, C-order layout, intensity normalization, BGR channel order, correlation vs.\ convolution, uncentered DFT).
+  \item Use \code{dip.utils} contracts (\code{to_float64}, \code{to_uint8}, \code{mse}, \code{psnr}, and synthetic phantoms) alongside \code{pytest} invariant tests.
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 1.1--1.5)}
+
+\subsection{Digital Image Representation \& Processing Continuum}
+
+An image is modeled as a two-dimensional light-intensity or physical-measurement function $f(x, y)$, where $(x, y)$ denote spatial coordinates and the amplitude $f$ is finite and nonnegative for real physical intensities. Converting continuous scenes to digital form requires \emph{sampling} spatial coordinates onto an $M \times N$ grid ($x \in \{0, \dots, M-1\}$, $y \in \{0, \dots, N-1\}$) and \emph{quantizing} amplitude values into $L = 2^b$ discrete levels (explored quantitatively in Chapter~2):
+\[
+  f : \{0, 1, \dots, M-1\} \times \{0, 1, \dots, N-1\} \longrightarrow
+  \begin{cases}
+    \{0, 1, \dots, 2^b - 1\} & \text{(integer hardware storage, e.g., \texttt{uint8}, \texttt{uint16})}, \\[2pt]
+    [0.0, 1.0]^C \subset \Rbb^C & \text{(normalized floating-point DSP domain)}.
+  \end{cases}
+\]
+
+There is no rigid analytical boundary between image processing and computer vision; instead, Gonzalez \& Woods partition the discipline into three overlapping tiers based on input/output abstractions:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l l X@{}}
+\toprule
+Tier & Input $\to$ Output & Typical Operations & Repo Mapping \\
+\midrule
+Low-Level & Image $\to$ Image & Noise suppression, contrast stretching, sharpening, deconvolution, deblurring & Chapters 2--9 (\code{fundamentals}, \code{spatial}, \code{frequency}, \code{restoration}, \code{color}, \code{transforms}, \code{compression}, \code{morphology}) \\
+Mid-Level & Image $\to$ Attributes & Edge/region segmentation, connected components, boundary/texture/shape descriptors & Chapters 9--11 (\code{morphology}, \code{segmentation}, \code{features}) \\
+High-Level & Attributes $\to$ Meaning & Template matching, Bayesian/statistical classification, neural networks, scene understanding & Chapters 11--12 (\code{features}, \code{classification}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Imaging Modalities Across \& Beyond the EM Spectrum}
+
+Most remote sensing, medical, and industrial imaging exploits the electromagnetic (EM) spectrum, ordered by frequency $\nu$ and wavelength $\lambda$. Higher frequency yields higher photon energy and finer theoretical spatial resolution, governed by the Planck--Einstein law:
+
+\begin{formulabox}[Planck--Einstein Photon Energy Relation]
+\[
+  E = h \nu = \frac{h c}{\lambda}, \qquad
+  h \approx 6.626 \times 10^{-34}\,\text{J}\cdot\text{s}, \quad
+  c \approx 2.998 \times 10^8\,\text{m/s}.
+\]
+Decreasing wavelength $\lambda$ proportionally increases quantum photon energy $E$, moving from non-ionizing radio/microwave probes to ionizing ultraviolet, X-ray, and gamma radiation.
+\end{formulabox}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l l X@{}}
+\toprule
+Modality / Band & Typical Physics / Source & Representative DIP Applications \\
+\midrule
+Gamma-Ray (EM) & Nuclear decay (radioisotopes) & PET, SPECT functional oncology \& nuclear bone scans (photon-limited Poisson noise). \\
+X-Ray (EM) & Vacuum tube Bremsstrahlung & Planar radiography, angiography, multi-slice Computed Tomography (Radon FBP in Ch.~5). \\
+Ultraviolet (EM) & UV fluorescence emission & Lithography inspection, microscopy, biological tissue fluorescence. \\
+Visible \& IR (EM) & Optical reflection / thermal emission & Microscopy, industrial QA, astronomy, multispectral satellite land-cover analysis. \\
+Microwave (EM) & Coherent radar pulses & Synthetic Aperture Radar (SAR) through cloud/canopy; speckle filtering. \\
+Radio Band (EM) & RF excitation in $B_0$ field & Magnetic Resonance Imaging (MRI): high soft-tissue contrast, non-ionizing. \\
+Non-EM Acoustic & High-frequency sound ($1$--$20\,\text{MHz}$) & Clinical ultrasound (speckle physics), SONAR bathymetry, geological seismic profiling. \\
+Non-EM Electron & Focused electron beams & TEM ($<\!0.2\,\text{nm}$ transmission) and SEM surface topography imaging. \\
+Computer-Generated & Forward mathematical synthesis & Controlled CAD rendering, calibration phantoms (\code{make_zone_plate}, Shepp--Logan). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Fundamental Steps in Digital Image Processing (Gonzalez Fig.\ 1.23)}
+
+Figure~1.23 of Gonzalez \& Woods organizes the entire textbook into ten interacting modules centered on a \emph{Knowledge Base} that encodes domain constraints (expected object scales, sensor PSF, noise statistics, legal intensity bounds, or class priors):
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}c >{\bfseries}l l X@{}}
+\toprule
+Step & Pipeline Stage & Primary Module(s) & Core Responsibility \\
+\midrule
+1 & Image Acquisition & Ch.\ 1 \code{utils}, Ch.\ 2 \code{fundamentals} & Physical sensing, digitization, scaling, synthetic phantom generation. \\
+2 & Image Enhancement & Ch.\ 3 \code{spatial}, Ch.\ 4 \code{frequency} & Subjective visual tuning: histogram eq., spatial filters, frequency LP/HP. \\
+3 & Image Restoration & Ch.\ 5 \code{restoration} & Objective model inversion: noise PDFs, Wiener/CLS deblurring, Radon CT. \\
+4 & Color Processing & Ch.\ 6 \code{color} & HSI/Lab transforms, vector edges (Di Zenzo), chromatic preservation. \\
+5 & Wavelets \& Multiresolution & Ch.\ 7 \code{transforms} & Orthogonal 2-D transforms (DCT, WHT, KLT) and Haar FWT pyramids. \\
+6 & Compression & Ch.\ 8 \code{compression} & Redundancy removal: Huffman, RLE/LZW, DPCM, JPEG DCT, watermarking. \\
+7 & Morphological Processing & Ch.\ 9 \code{morphology} & Set/lattice operators: erosion, dilation, Hit-or-Miss, reconstruction. \\
+8 & Segmentation & Ch.\ 10 \code{segmentation} & Partitioning scene objects: Canny, Hough, Otsu, watershed, SLIC, Chan--Vese. \\
+9 & Representation \& Description & Ch.\ 11 \code{features} & Boundary chains, Fourier/Hu invariants, GLCM texture, PCA, Harris/SIFT. \\
+10 & Object Classification & Ch.\ 12 \code{classification} & NCC, Minimum-Distance, Bayes classifiers, NumPy MLP, PyTorch CNN. \\
+-- & Knowledge Base & \texttt{docs/}, \texttt{tests/} & Domain priors constraining admissible algorithm parameters and invariants. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{System Components (Gonzalez Fig.\ 1.24) \& Exact Memory Budgets}
+
+A general-purpose DIP workstation comprises eight tightly coupled hardware/software layers: (1) physical sensing + A/D digitizer, (2) specialized image-processing hardware (vector SIMD ALUs and GPUs for low-level convolutions), (3) host CPU + RAM, (4) DIP software library stack, (5) mass storage stratified into frame buffers (short-term), SSD/RAID arrays (online), and optical/tape/cloud backups (archival), (6) calibrated displays, (7) hardcopy printers, and (8) network bandwidth links.
+
+Sizing RAM and disk buffers accurately requires multiplying spatial dimensions $M \times N$, channels $C$, and bit depth $b$ (with $1\,\text{MiB} = 2^{20}\,\text{bytes} = 1{,}048{,}576\,\text{bytes}$):
+
+\begin{formulabox}[Raw Uncompressed Image Storage Formula]
+\[
+  B_{\text{bits}} = M \cdot N \cdot C \cdot b, \qquad
+  B_{\text{bytes}} = M \cdot N \cdot C \cdot \frac{b}{8}, \qquad
+  B_{\text{MiB}} = \frac{M \cdot N \cdot C \cdot b}{8 \cdot 2^{20}}.
+\]
+Example baseline for an uncompressed $1024 \times 1024$ image ($1{,}048{,}576$ pixels per plane):
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l c c c r r@{}}
+\toprule
+Representation & Channels $C$ & Bits/Sample $b$ & NumPy \texttt{dtype} & Bytes / Pixel & Total Memory \\
+\midrule
+1-bit Bit-Packed Mask & 1 & 1 & \emph{(packed uint8)} & $0.125$ & $0.125\,\text{MiB}$ \\
+Boolean Mask (C RAM) & 1 & 8 & \code{bool_} & $1$ & $1.00\,\text{MiB}$ \\
+8-bit Grayscale & 1 & 8 & \code{uint8} & $1$ & $1.00\,\text{MiB}$ \\
+16-bit Scientific Gray & 1 & 16 & \code{uint16} & $2$ & $2.00\,\text{MiB}$ \\
+24-bit RGB Color & 3 & 8 & \code{uint8} & $3$ & $3.00\,\text{MiB}$ \\
+Double Grayscale & 1 & 64 & \code{float64} & $8$ & $8.00\,\text{MiB}$ \\
+Double RGB Color & 3 & 64 & \code{float64} & $24$ & $24.00\,\text{MiB}$ \\
+2-D Complex Spectrum & 1 & 128 & \code{complex128} & $16$ & $16.00\,\text{MiB}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Note the practical NumPy nuance: while mathematically a binary image requires $1\,\text{bit/pixel}$ ($0.125\,\text{MiB}$), an uncompressed NumPy \code{np.bool_} array stores $1\,\text{byte/element}$ ($1.00\,\text{MiB}$) for byte-addressable CPU access. Moreover, converting $1024 \times 1024$ RGB \code{uint8} ($3\,\text{MiB}$) to \code{float64} ($24\,\text{MiB}$) causes an $8\times$ memory expansion---important when stacking 2-D FFTs ($16\,\text{MiB}$ per channel) or mini-batches.
+\end{formulabox}
+
+\subsection{Quantitative Fidelity Metrics ($\text{MSE}$ \& $\text{PSNR}$)}
+
+Visual ("eyeball") inspection cannot detect subtle quantization drift, signed truncation, or normalization bugs. Every pipeline stage must be anchored by deterministic $L_2$ distortion metrics over $|\Omega| = M \cdot N \cdot C$ elements:
+
+\begin{formulabox}[Mean Squared Error (MSE) \& Peak Signal-to-Noise Ratio (PSNR)]
+Let $R, T \in \Rbb^{M \times N}$ (or $\Rbb^{M \times N \times C}$) denote the reference and target images cast to \code{float64}:
+\[
+  \text{MSE}(R, T) = \frac{1}{|\Omega|} \sum_{p \in \Omega} \bigl(R(p) - T(p)\bigr)^2,
+  \qquad
+  \text{PSNR}(R, T; D) =
+  \begin{cases}
+    +\infty, & \text{if } \text{MSE}(R, T) = 0, \\[4pt]
+    10 \log_{10}\!\left(\dfrac{D^2}{\text{MSE}(R, T)}\right)\,\text{dB}, & \text{otherwise},
+  \end{cases}
+\]
+where $D > 0$ is \code{data_range} (typically $D = 1.0$ for normalized floats in $[0, 1]$, or $D = 255.0$ for unnormalized 8-bit dynamic ranges).
+\end{formulabox}
+
+\begin{pitfallbox}[Three Common Fidelity Evaluation Traps]
+\begin{enumerate}
+  \item \textbf{Unsigned Wraparound Bug:} Subtracting two \code{uint8} NumPy arrays directly evaluates $(a - b) \bmod 256$ (so \code{uint8(10) - uint8(20) == 246}), massively corrupting $\text{MSE}$. Both inputs MUST be promoted to \code{float64} prior to differencing.
+  \item \textbf{Inconsistent \texttt{data\_range} ($D$):} Measuring a normalized $[0, 1]$ error against $D = 255.0$ inflates PSNR by $+20\log_{10}(255) \approx +48.13\,\text{dB}$. Keep $D = 1.0$ matched to normalized \code{float64} data, or pass consistent scales to both inputs.
+  \item \textbf{Perceptual Blindness:} MSE and PSNR measure pixel-aligned $L_2$ energy only; small geometric shifts, uniform illumination offsets, or structural blur can share identical MSE despite radically different human visual quality.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Practical Engineering Architecture \& MATLAB-to-Python Hygiene}
+
+\subsection{Clean-Room License Strategy \& Academic Attribution}
+
+Choosing open-source Python (\code{NumPy}, \code{SciPy}, \code{scikit-image}, \code{OpenCV}, \code{PyWavelets}, \code{scikit-learn}, \code{PyTorch}, \code{Matplotlib}) removes proprietary MATLAB runtime and Image Processing Toolbox license lock-in while remaining compatible with continuous integration (\code{pytest}, \code{ruff}), GitHub Releases, and OCI containers (\code{Dockerfile}). Under the repository's clean-room policy (\code{LICENSE}, \code{ATTRIBUTION.md}, \code{CITATION.cff}):
+\begin{itemize}
+  \item Every operator in \code{src/dip/} is implemented from mathematical first principles under the permissive MIT License.
+  \item Scholarly credit is explicitly maintained for Gonzalez \& Woods (2018), Jain (1989), Sonka et al.\ (2015), and DIPUM3E without copying proprietary textbooks, lecture slides, or MATLAB source files.
+\end{itemize}
+
+\subsection{Environment Isolation \& Developer Workflow}
+
+\begin{practicebox}[Reproducible Conda + VS Code Setup]
+\begin{itemize}
+  \item \textbf{Isolated Interpreter:} Defined in \code{environment.yml} (\code{conda activate dip}, Python~3.11+) and packaged via \code{pyproject.toml} (\code{pip install -e .}).
+  \item \textbf{IDE Integration:} Workspace \code{.vscode/settings.json} binds the \code{dip} interpreter, \code{pytest} test discovery, Jupyter kernel, and Ruff formatting on save.
+  \item \textbf{Automated Checks:} Run \code{pytest -v}, \code{ruff format --check src tests}, and \code{ruff check src tests} locally before commits; identical checks execute in GitHub Actions (\code{ci.yml}).
+\end{itemize}
+\end{practicebox}
+
+\subsection{Five MATLAB-to-Python Translation Pitfalls}
+
+When translating Gonzalez \& Woods or DIPUM3E algorithms from MATLAB to Python, five structural differences routinely introduce silent bugs unless standardized up front:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}l X X X@{}}
+\toprule
+Dimension & MATLAB Convention & Python / NumPy / OpenCV Pitfall & Safe Practice \\
+\midrule
+Indexing \& Axes & 1-based \code{(row, col)}; spatial \code{(r, c)}. & 0-based \code{img[row, col]} in NumPy \code{(H, W)}; OpenCV uses \code{(width, height)} in resize/warp and \code{(x, y)} in drawing! & Always annotate array shapes; swap \code{(H, W)} when calling \code{cv2}. \\
+Memory Order & Column-major Fortran (\code{'F'}) order. & NumPy arrays default to C-contiguous row-major (\code{'C'}); \code{img.ravel()} scans rows first. & Keep NumPy \code{'C'} natively; only pass \code{order='F'} when mirroring Fortran linear indices. \\
+Dtype \& Channels & \code{im2double} scales \code{uint8} $[0,255] \to [0,1]$; RGB default. & Naive \code{img.astype(np.float64)} leaves values in $[0,255]$; \code{cv2.imread} returns BGR! & Always call \code{dip.utils.to_float64(img)} and convert BGR $\to$ RGB immediately. \\
+Filtering \& Pad & \code{imfilter} defaults to correlation + zero pad. & \code{scipy.ndimage.correlate} vs.\ \code{convolve} (180-deg flip) differ, and \code{scipy} defaults to \code{mode='reflect'}. & Specify boundary mode (\code{constant}, \code{reflect}) and operator explicitly. \\
+Frequency & Uncentered DFT has DC at \code{(1, 1)}; implicit resizing. & DC is at index \code{[0, 0]}; conjugate symmetry $F(u,v)=F^*(-u,-v)$ holds modulo $(M,N)$. & Use \code{fftshift} only for display; enable \code{anti_aliasing=True} in \code{resize}. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Core Module Reference: \texttt{src/dip/utils.py}}
+
+All subsequent chapters rely on the shared type aliases, scaling helpers, distortion metrics, and synthetic test phantoms implemented in \code{src/dip/utils.py}:
+
+\subsection{Exported API Specifications}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.4cm} X@{}}
+\toprule
+\textbf{Symbol} & \textbf{Contract, Constraints \& Return Behavior} \\
+\midrule
+\code{FloatArray}, \code{UInt8Array} & Type aliases \code{NDArray[np.float64]} and \code{NDArray[np.uint8]} used across all \code{dip} modules. \\
+\code{to_float64(image)} & Validates \code{arr.ndim in (2, 3)} (else \code{ValueError}). Maps \code{bool} $\to \{0.0, 1.0\}$; unsigned ints (\code{uint8}, \code{uint16}) $\to [0.0, 1.0]$ by dividing by \code{np.iinfo(dtype).max}; floating arrays $\to$ \code{np.float64} without rescaling. Rejects signed integer inputs with \code{TypeError}. \\
+\code{to_uint8(image, *, normalized=True)} & Returns a defensive copy if already \code{uint8}; scales \code{bool} by $255$; for floating arrays scales by $255.0$ when \code{normalized=True}, then clips to $[0.0, 255.0]$, applies \code{np.round}, and casts to \code{uint8}. \\
+\code{mse(reference, target)} & Casts both arrays to \code{float64}; raises \code{ValueError} on shape mismatch; returns \code{float(np.mean((ref - tgt) ** 2))}. \\
+\code{psnr(reference, target, *, data_range=1.0)} & Requires \code{data_range > 0} (else \code{ValueError}). Returns \code{float("inf")} if \code{mse == 0.0}; otherwise $10\log_{10}(\text{data\_range}^2 / \text{mse})$. \\
+\code{make_zone_plate(size=256)} & Requires \code{size > 0}. Evaluates $z(x,y) = 0.5\bigl(1 + \cos(\frac{\pi\,\text{size}}{2}(x^2 + y^2))\bigr)$ on $(x,y)\in[-1,1]^2$ with \code{indexing="ij"}, returning \code{float64} in $[0.0, 1.0]$. Radial frequency increases linearly with radius to reveal aliasing and interpolation artifacts. \\
+\code{make_step_edge(size=128, *, low=0.2, high=0.8)} & Requires \code{size > 1}. Returns a \code{(size, size)} \code{float64} array with left columns equal to \code{low} and right columns \code{[:, size // 2 :]} equal to \code{high} for evaluating gradient detectors and overshoot/ringing. \\
+\code{make_binary_shapes(size=64)} & Requires \code{size >= 16}. Returns a \code{bool_} foreground mask containing two separated rectangles plus an isolated diagonal pixel pair at \code{(size - 8, size - 8)} and \code{(size - 7, size - 7)} specifically placed to distinguish 4-connectivity (4 components) vs.\ 8-connectivity (3 components) and test morphological topology. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Topology Detail on \code{make_binary_shapes}:} Two disjoint rectangles plus two diagonally adjacent pixels create four foreground islands under 4-connectivity (each diagonal pixel is isolated: 2 rectangles + 2 singletons = 4 components) versus three components under 8-connectivity (the two diagonal pixels merge into one 8-connected component, yielding 2 rectangles + 1 pair = 3 components)! Keeping this distinction straight avoids off-by-one topology miscounts in Chapter~2 and Chapter~9.
+
+\subsection{Worked Usage Pattern}
+
+\begin{lstlisting}[caption={Safe normalization, lossless round-trip verification, and synthetic phantom inspection via dip.utils.}]
+import numpy as np
+from dip.utils import make_binary_shapes, make_zone_plate, mse, psnr, to_float64, to_uint8
+
+# 1. Generate deterministic Zone Plate chirp phantom in [0.0, 1.0]
+zp = make_zone_plate(size=256)
+u8 = to_uint8(zp, normalized=True)          # rounds and clips to [0, 255] uint8
+zp_roundtrip = to_float64(u8)               # scales uint8 back by 1/255.0 -> float64
+
+# 2. Measure 8-bit quantization distortion (D = 1.0 matches normalized range)
+err = mse(zp, zp_roundtrip)
+quality_db = psnr(zp, zp_roundtrip, data_range=1.0)
+assert err > 0.0 and np.isfinite(quality_db)
+
+# 3. Verify identical image yields MSE = 0.0 and PSNR = inf
+assert mse(u8, u8) == 0.0
+assert np.isinf(psnr(u8, u8, data_range=255.0))
+
+# 4. Inspect diagonal connectivity test phantom
+mask = make_binary_shapes(size=64)
+assert mask.dtype == np.bool_ and mask[56, 56] and mask[57, 57]
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_utils.py})}
+
+Every guarantee in \code{src/dip/utils.py} is backed by six automated unit tests in \code{tests/test_utils.py}. Rather than visual spot checks, run these invariants after every refactor:
+
+\begin{verifybox}[Chapter 1 Unit Test Suite (6/6 Automated Tests in \texttt{tests/test\_utils.py})]
+\begin{enumerate}
+  \item \code{test_to_float64_and_to_uint8_roundtrip}: Verifies exact preservation across all $256$ levels ($0..255$) after \code{uint8 -> to_float64 -> to_uint8}, and confirms \code{to_float64} maps to $[0.0, 1.0]$ with \code{np.float64}.
+  \item \code{test_to_float64_scales_uint16_to_unit_interval}: Verifies \code{uint16} boundaries \code{0} and \code{65535} normalize exactly to \code{0.0} and \code{1.0}.
+  \item \code{test_to_uint8_clips_out_of_range_floats}: Verifies negative values (\code{-0.5}) saturate cleanly to \code{0}, overshoot values (\code{1.5}) saturate to \code{255}, and mid-value \code{0.5} rounds to \code{128} without integer wraparound.
+  \item \code{test_mse_and_psnr_invariants}: Verifies $\text{MSE}(X, X) = 0.0 \implies \text{PSNR}(X, X) = +\infty$, positive symmetry $\text{MSE}(X, Y) > 0$ when $X \ne Y$, and exact analytical calculation $\text{PSNR}(0, 0.5; D=1.0) = 10\log_{10}(1 / 0.25) = 10\log_{10}(4) \approx 6.0206\,\text{dB}$.
+  \item \code{test_mse_rejects_mismatched_shapes}: Verifies strict defensive validation (\code{ValueError} matching \code{"Shape mismatch"}) instead of silent NumPy broadcasting.
+  \item \code{test_synthetic_phantoms_bounds_and_shapes}: Verifies exact dimensions, dtypes (\code{float64} vs.\ \code{bool_}), closed $[0.0, 1.0]$ bounds, step-edge halves (\code{0.2} vs.\ \code{0.8}), and presence of both \code{True} and \code{False} regions in \code{make_binary_shapes}.
+\end{enumerate}
+Command: \code{pytest tests/test_utils.py -v} (part of the full 73-test \code{dip-python-lab} verification suite).
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Memory Scaling:} Calculate the memory required (in MiB) to store a 24-bit RGB image of size $2048 \times 2048$ in \code{uint8} versus converting it to \code{float64} for frequency-domain processing.
+  \\ \emph{Answer:} $2048 \times 2048 = 4{,}194{,}304 = 4\,\text{MiPixels}$. In \code{uint8} ($3\,\text{bytes/pixel}$), $4 \times 3 = 12\,\text{MiB}$. In \code{float64} ($C=3, 8\,\text{bytes/channel/pixel} = 24\,\text{bytes/pixel}$), $4 \times 24 = 96\,\text{MiB}$ ($8\times$ expansion).
+
+  \item \textbf{Silent Unsigned Arithmetic:} Suppose $A =$ \code{np.array([[10]], dtype=np.uint8)} and $B =$ \code{np.array([[30]], dtype=np.uint8)}. What does \code{np.mean((A - B) ** 2)} evaluate to in NumPy, versus \code{dip.utils.mse(A, B)}?
+  \\ \emph{Answer:} Direct \code{uint8} subtraction wraps modulo~256: \code{uint8(10 - 30) == 236}, and \code{uint8(236 ** 2)} overflows modulo~256 to \code{144.0} ($55696 \bmod 256 = 144$), corrupting the true squared difference $20^2 = 400.0$. Calling \code{dip.utils.mse(A, B)} casts both arrays to \code{float64} first and returns the exact \code{400.0}.
+
+  \item \textbf{PSNR Scaling Mismatch:} If you compute $\text{MSE} = 0.01$ on normalized $[0, 1]$ \code{float64} images, what is $\text{PSNR}$ with $D = 1.0$, and what erroneous value results if you accidentally pass $D = 255.0$?
+  \\ \emph{Answer:} Correct: $10\log_{10}(1.0^2 / 0.01) = 10\log_{10}(100) = 20.00\,\text{dB}$. Erroneous ($D=255.0$): $10\log_{10}(65025 / 0.01) \approx 68.13\,\text{dB}$ (overstated by $20\log_{10}(255) \approx 48.13\,\text{dB}$).
+
+  \item \textbf{MATLAB Porting Bug:} Why does calling \code{img.astype(np.float64)} fail as a drop-in replacement for MATLAB's \code{im2double(img)} on 8-bit images?
+  \\ \emph{Answer:} \code{astype(np.float64)} preserves the numeric range $[0.0, 255.0]$, causing thresholds or power laws expecting $[0.0, 1.0]$ (such as $\gamma$ correction $c r^\gamma$ or PSNR with $D=1.0$) to explode or clip. \code{to_float64} divides unsigned integers by \code{iinfo(dtype).max}, matching \code{im2double}.
+
+  \item \textbf{Phantom Topology Design:} Why does \code{make_binary_shapes} place two single pixels at $(N-8, N-8)$ and $(N-7, N-7)$ rather than only filled axis-aligned rectangles?
+  \\ \emph{Answer:} Those two pixels touch strictly along a $45^\circ$ diagonal corner. Under 4-connectivity they form 2 distinct components (yielding 4 total components with the two rectangles); under 8-connectivity they merge into 1 diagonal bridge (yielding 3 total components), providing an exact smoke test for neighborhood adjacency logic.
+\end{enumerate}
+
+\end{document}

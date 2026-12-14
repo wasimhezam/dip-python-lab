@@ -24,7 +24,8 @@ dip-python-lab/
 ├── CITATION.cff                # GitHub citation metadata ("Cite this repository")
 ├── Dockerfile                  # Reproducible OCI container image for GHCR Packages
 ├── .github/workflows/          # GitHub Actions CI, Release & GHCR package automation
-├── docs/                       # Roadmap & MATLAB-to-Python translation guardrails
+├── docs/                       # Roadmap, MATLAB pitfalls & LaTeX study guides
+│   └── latex/                  # Portable .tex summaries, cheat sheets & Makefile (Ch. 1+)
 ├── src/dip/                    # From-scratch NumPy/SciPy modules organized by chapter
 │   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
 │   ├── fundamentals.py         # Ch 2: sampling, quantization, interpolation, connectivity, distance
@@ -48,7 +49,7 @@ dip-python-lab/
 
 | Chapter | Topic | Module | Status |
 | :---: | :--- | :--- | :--- |
-| 1 | Introduction & Engineering Setup | `dip.utils` · [ch01_system_overview.md](docs/ch01_system_overview.md) | Complete (6 tests) |
+| 1 | Introduction & Engineering Setup | `dip.utils` · [Overview](docs/ch01_system_overview.md) · [TeX Summary](docs/latex/ch01_summary.tex) · [Cheat Sheet](docs/latex/ch01_cheatsheet.tex) | Complete (6 tests) |
 | 2 | Digital Image Fundamentals | `dip.fundamentals` | Complete (8 tests) |
 | 3 | Intensity Transformations & Spatial Filtering | `dip.spatial` | Complete (11 tests) |
 | 4 | Filtering in the Frequency Domain | `dip.frequency` | Complete (7 tests) |
@@ -132,6 +133,10 @@ ruff check src tests
 ```
 
 Open the repository folder directly in VS Code (`code .`). Workspace settings in `.vscode/settings.json` pre-configure the `dip` interpreter, `pytest` test discovery, Jupyter notebooks, and Ruff formatting on save. See [CHANGELOG.md](CHANGELOG.md) for release notes and [CITATION.cff](CITATION.cff) for citation metadata.
+
+### LaTeX Study Summaries & Cheat Sheets
+
+Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Build PDFs locally with `make -C docs/latex ch01` (`pdflatex` / `xelatex` / `tectonic`) or generate a self-contained Overleaf bundle with `make -C docs/latex zip`.
 
 ---
 

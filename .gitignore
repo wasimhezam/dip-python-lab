@@ -37,3 +37,19 @@ tmp/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# LaTeX build artifacts (keep .tex sources tracked; compiled PDFs stay ignored via *.pdf)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.zip

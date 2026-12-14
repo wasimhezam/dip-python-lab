@@ -1,0 +1,133 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 1 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 1 Cheat Sheet: Introduction \& Engineering Architecture}{Gonzalez \& Woods (4e), Sec.\ 1.1--1.5 \textbar{} \texttt{dip.utils}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. Image Model \& Continuum}
+Digital image: sampled $M \times N$ grid ($x \in \{0..M-1\}$, $y \in \{0..N-1\}$), quantized into $L = 2^b$ levels:
+\[
+  f(x, y) \in \{0..2^b-1\} \text{ (storage)} \;\Longleftrightarrow\; [0.0, 1.0]^C \text{ (DSP)}.
+\]
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Tier} & \textbf{I/O} & \textbf{Role \& Chapters} \\
+\midrule
+Low & Img $\to$ Img & Noise, contrast, blur, transforms (Ch.\ 2--9) \\
+Mid & Img $\to$ Attr & Edges, regions, features (Ch.\ 9--11) \\
+High & Attr $\to$ Label & Matching, Bayes, MLP/CNN (Ch.\ 11--12) \\
+\bottomrule
+\end{tabularx}
+
+\section*{2. Gonzalez Fig.\ 1.23 $\leftrightarrow$ Repo Map}
+Central \textbf{Knowledge Base} (\texttt{docs/}, \texttt{tests/}) constrains valid scales, noise priors, and domain invariants across 10 stages:
+\vspace{2pt}
+\begin{tabularx}{\linewidth}{@{}c l X@{}}
+\toprule
+\textbf{\#} & \textbf{Stage} & \textbf{dip Module (Ch.)} \\
+\midrule
+1 & Acquisition & \code{utils} (1), \code{fundamentals} (2) \\
+2 & Enhancement & \code{spatial} (3), \code{frequency} (4) \\
+3 & Restoration & \code{restoration} (5) \\
+4 & Color & \code{color} (6) \\
+5 & Wavelets & \code{transforms} (7) \\
+6 & Compression & \code{compression} (8) \\
+7 & Morphology & \code{morphology} (9) \\
+8 & Segmentation & \code{segmentation} (10) \\
+9 & Features & \code{features} (11) \\
+10 & Classification & \code{classification} (12) \\
+\bottomrule
+\end{tabularx}
+
+\section*{3. Imaging Modalities}
+Planck--Einstein energy: $E = h\nu = hc/\lambda$ (smaller $\lambda \implies$ higher photon energy).
+\begin{itemize}
+  \item \textbf{EM Bands:} Gamma (PET/SPECT), X-ray (CT Radon), UV (fluorescence), Visible/IR (optical/multispectral), Microwave (SAR), Radio (MRI, non-ionizing).
+  \item \textbf{Non-EM:} Acoustic (ultrasound speckle, SONAR), Electron (TEM $<0.2\,\text{nm}$, SEM), Synthetic phantoms (\code{make_zone_plate}).
+\end{itemize}
+
+\columnbreak
+
+\section*{4. Storage Budget ($1024 \times 1024$)}
+\begin{formulabox}[Exact Size Formulas]
+$B_{\text{bits}} = M N C b$, \quad $B_{\text{bytes}} = M N C \frac{b}{8}$, \quad $1\,\text{MiB} = 2^{20}\,\text{B}$.
+\end{formulabox}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X c c r@{}}
+\toprule
+\textbf{Type} & \textbf{$C$} & \textbf{\texttt{dtype}} & \textbf{$1024^2$ Size} \\
+\midrule
+Packed binary & 1 & 1-bit & $0.125\,\text{MiB}$ \\
+NumPy mask & 1 & \code{bool_} & $1.00\,\text{MiB}$ \\
+Grayscale & 1 & \code{uint8} & $1.00\,\text{MiB}$ \\
+Scientific gray & 1 & \code{uint16} & $2.00\,\text{MiB}$ \\
+RGB Color & 3 & \code{uint8} & $3.00\,\text{MiB}$ \\
+Double Gray & 1 & \code{float64} & $8.00\,\text{MiB}$ \\
+Double RGB & 3 & \code{float64} & $24.00\,\text{MiB}$ \\
+2-D DFT & 1 & \code{complex128} & $16.00\,\text{MiB}$ \\
+\bottomrule
+\end{tabularx}
+
+\section*{5. Fidelity Metrics (Float64 Domain)}
+\begin{formulabox}[MSE \& PSNR ($|\Omega| = M N C$)]
+$\text{MSE}(R,T) = \frac{1}{|\Omega|}\sum_{p\in\Omega}\bigl(R(p)-T(p)\bigr)^2$, \quad
+$\text{PSNR}(R,T;D) = 10\log_{10}\!\left(\frac{D^2}{\text{MSE}}\right)\,\text{dB}$.
+\end{formulabox}
+\begin{pitfallbox}[Metric Traps]
+\begin{itemize}
+  \item Identical arrays $\implies \text{MSE}=0,\;\text{PSNR}=+\infty$.
+  \item Mismatched \code{data_range}: $D=255$ on $[0,1]$ floats adds $+20\log_{10}(255)\approx +48.13\,\text{dB}$ bias!
+  \item Subtracting \code{uint8} directly wraps mod $256$: promote to \code{float64} first.
+\end{itemize}
+\end{pitfallbox}
+
+\section*{6. Five MATLAB-to-Python Traps}
+\begin{enumerate}
+  \item \textbf{Coords:} NumPy 0-based \code{img[row, col]} vs.\ OpenCV \code{(width, height)} resize / \code{(x, y)} draw.
+  \item \textbf{Memory:} NumPy defaults to \code{'C'} row-major (MATLAB uses \code{'F'} column-major).
+  \item \textbf{Scale \& BGR:} Use \code{to_float64} ($\div 255$ or $\div 65535$), NOT \code{.astype(float64)}; \code{cv2.imread} is BGR!
+  \item \textbf{Filter Pad:} \code{scipy} defaults to \code{mode='reflect'}; MATLAB \code{imfilter} correlates with zero-pad.
+  \item \textbf{DFT \& Resize:} Uncentered DC at \code{[0,0]}; pass \code{anti_aliasing=True} when shrinking.
+\end{enumerate}
+
+\columnbreak
+
+\section*{7. \texttt{dip.utils} Quick API Reference}
+\begin{practicebox}[Scaling \& Fidelity Contracts]
+\begin{itemize}
+  \item \code{to_float64(img)}: requires \code{ndim in (2,3)}. Scales unsigned ints by \code{iinfo(dtype).max}; keeps floats unscaled; rejects signed ints (\code{TypeError}).
+  \item \code{to_uint8(img, *, normalized=True)}: copies \code{uint8}; scales \code{bool} by $255$; if float \& \code{normalized}, scales by $255.0$, then clips $[0,255]$ and \code{np.round}.
+  \item \code{mse(ref, tgt)}: casts \code{float64}; raises \code{ValueError} on shape mismatch.
+  \item \code{psnr(ref, tgt, *, data_range=1.0)}: requires \code{data_range > 0}; returns \code{inf} if \code{mse==0}.
+\end{itemize}
+\end{practicebox}
+
+\section*{8. Calibration Phantoms}
+\begin{itemize}
+  \item \code{make_zone_plate(size=256)}:
+  $z(x,y) = 0.5\bigl(1 + \cos(\frac{\pi\,\text{size}}{2}(x^2 + y^2))\bigr)$ on $[-1,1]^2$ (\code{ij}); tests aliasing \& interpolation.
+  \item \code{make_step_edge(size=128, *, low=0.2, high=0.8)}: sharp vertical step at \code{size // 2}.
+  \item \code{make_binary_shapes(size=64)}: \code{size >= 16}; two rectangles + diagonal pair \code{(size-8, size-8)} \& \code{(size-7, size-7)} $\implies$ 4 (4-conn.) vs.\ 3 (8-conn.) components.
+\end{itemize}
+
+\section*{9. CLI \& \texttt{tests/test\_utils.py} (6/6)}
+\begin{verifybox}[Verified Invariants]
+(1) Full 0..255 \code{uint8} round-trip, (2) \code{uint16} $[0,65535]\to[0,1]$, (3) out-of-range float clip to $\{0, 255\}$, (4) \code{PSNR(X,X)=inf} \& \code{PSNR(0,0.5;1)=10log10(4)}, (5) shape mismatch \code{ValueError}, (6) phantom bounds/dtypes.
+\end{verifybox}
+\begin{lstlisting}
+conda activate dip
+pytest tests/test_utils.py -v
+ruff format --check src tests
+ruff check src tests
+make -C docs/latex ch01   # local PDF
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}

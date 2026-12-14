@@ -1,0 +1,41 @@
+# Build Chapter Summaries and Cheat Sheets (TeX -> PDF)
+# Supports pdflatex (default on Overleaf / TeX Live), xelatex, or tectonic.
+
+TEX_ENGINE := $(shell command -v pdflatex || command -v xelatex || command -v tectonic)
+TEX_SRCS   := $(wildcard ch*.tex)
+PDFS       := $(TEX_SRCS:.tex=.pdf)
+
+.PHONY: all ch01 zip clean help
+
+all: $(PDFS)
+
+ch01: ch01_summary.pdf ch01_cheatsheet.pdf
+
+%.pdf: %.tex dip_study.sty
+	@if [ -z "$(TEX_ENGINE)" ]; then \
+		echo "Error: Install TeX Live (pdflatex), tectonic, or upload docs/latex/ + experiments/figures/ to Overleaf (make zip)."; \
+		exit 1; \
+	fi
+	@case "$(notdir $(TEX_ENGINE))" in \
+		tectonic) tectonic "$<" ;; \
+		*) $(TEX_ENGINE) -interaction=nonstopmode "$<" && $(TEX_ENGINE) -interaction=nonstopmode "$<" ;; \
+	esac
+
+zip:
+	@rm -f dip-latex-overleaf.zip
+	@mkdir -p /tmp/dip_overleaf_stage/figures
+	@cp *.tex dip_study.sty Makefile /tmp/dip_overleaf_stage/
+	@cp ../../experiments/figures/*.png /tmp/dip_overleaf_stage/figures/ 2>/dev/null || true
+	@(cd /tmp/dip_overleaf_stage && zip -r "$(CURDIR)/dip-latex-overleaf.zip" .)
+	@rm -rf /tmp/dip_overleaf_stage
+	@echo "Created $(CURDIR)/dip-latex-overleaf.zip (ready for Overleaf upload)."
+
+clean:
+	@rm -f *.aux *.log *.out *.toc *.fls *.fdb_latexmk *.synctex.gz *.bbl *.blg *.pdf dip-latex-overleaf.zip
+
+help:
+	@echo "Targets:"
+	@echo "  make all   - Compile every chXX_*.tex file into PDF"
+	@echo "  make ch01  - Compile Chapter 1 summary and cheat sheet"
+	@echo "  make zip   - Bundle docs/latex + experiments/figures into dip-latex-overleaf.zip for Overleaf"
+	@echo "  make clean - Remove temporary LaTeX build files and PDFs"

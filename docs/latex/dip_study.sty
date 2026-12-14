@@ -1,0 +1,197 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{dip_study}[2026/12/14 Shared styling for dip-python-lab chapter summaries and cheat sheets]
+
+\newif\if@dipcheat
+\@dipcheatfalse
+\DeclareOption{summary}{\@dipcheatfalse}
+\DeclareOption{cheatsheet}{\@dipcheattrue}
+\ProcessOptions\relax
+
+% --- Engine-safe encoding & typography (pdflatex, xelatex, lualatex, tectonic) ---
+\RequirePackage{iftex}
+\ifPDFTeX
+  \RequirePackage[utf8]{inputenc}
+  \RequirePackage[T1]{fontenc}
+\fi
+\RequirePackage{lmodern}
+\RequirePackage{microtype}
+
+% --- Page geometry ---
+\if@dipcheat
+  \RequirePackage[landscape, letterpaper, margin=0.38in, top=0.42in, bottom=0.38in]{geometry}
+\else
+  \RequirePackage[letterpaper, margin=0.72in, top=0.80in, bottom=0.75in]{geometry}
+\fi
+
+% --- Core math, tables, graphics & layout ---
+\RequirePackage{amsmath}
+\RequirePackage{amssymb}
+\RequirePackage{mathtools}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{graphicx}
+\graphicspath{{../../experiments/figures/}{../experiments/figures/}{./figures/}{./}}
+
+\RequirePackage[dvipsnames, table]{xcolor}
+\RequirePackage{enumitem}
+\RequirePackage{fancyhdr}
+\RequirePackage{multicol}
+\RequirePackage{titlesec}
+\RequirePackage{listings}
+\RequirePackage{tcolorbox}
+\tcbuselibrary{breakable, skins}
+\RequirePackage{hyperref}
+
+% --- Color palette ---
+\definecolor{dipNavy}{HTML}{1B365D}
+\definecolor{dipTeal}{HTML}{0F766E}
+\definecolor{dipAmber}{HTML}{B45309}
+\definecolor{dipCrimson}{HTML}{991B1B}
+\definecolor{dipSlate}{HTML}{334155}
+\definecolor{dipLightBlue}{HTML}{EFF6FF}
+\definecolor{dipLightTeal}{HTML}{F0FDFA}
+\definecolor{dipLightAmber}{HTML}{FFFBEB}
+\definecolor{dipLightRed}{HTML}{FEF2F2}
+\definecolor{dipCodeBg}{HTML}{F8FAFC}
+\definecolor{dipRule}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=dipNavy,
+  urlcolor=dipTeal,
+  citecolor=dipNavy,
+  pdfauthor={Wasim Hezam},
+  pdfcreator={dip-python-lab}
+}
+
+% --- Header, footer & section typography ---
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\if@dipcheat
+  \pagestyle{empty}
+  \setlength{\parindent}{0pt}
+  \setlength{\parskip}{2pt}
+  \titleformat{\section}{\small\bfseries\color{dipNavy}}{}{0em}{}[\vspace{-3pt}\color{dipNavy}\titlerule]
+  \titlespacing*{\section}{0pt}{5pt}{3pt}
+  \titleformat{\subsection}{\footnotesize\bfseries\color{dipTeal}}{}{0em}{}
+  \titlespacing*{\subsection}{0pt}{3pt}{1pt}
+  \setlist[itemize]{leftmargin=1.1em, itemsep=1pt, parsep=0pt, topsep=1pt}
+  \setlist[enumerate]{leftmargin=1.3em, itemsep=1pt, parsep=0pt, topsep=1pt}
+\else
+  \renewcommand{\headrulewidth}{0.4pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+  \fancyhead[L]{\footnotesize\color{dipSlate}\textbf{dip-python-lab} \textbar{} Gonzalez \& Woods (4e) Study Guide}
+  \fancyhead[R]{\footnotesize\color{dipSlate}\@title}
+  \fancyfoot[L]{\footnotesize\color{dipSlate}Clean-Room Python 3.11+ Edition}
+  \fancyfoot[R]{\footnotesize\color{dipSlate}Page \thepage}
+  \setlength{\parindent}{0pt}
+  \setlength{\parskip}{5pt}
+  \titleformat{\section}{\large\bfseries\color{dipNavy}}{\thesection}{0.6em}{}[\vspace{2pt}\color{dipRule}\titlerule]
+  \titleformat{\subsection}{\normalsize\bfseries\color{dipTeal}}{\thesubsection}{0.6em}{}
+  \setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt}
+  \setlist[enumerate]{leftmargin=1.6em, itemsep=2.5pt, topsep=3pt}
+\fi
+
+% --- Code listings (pure ASCII LaTeX, zero --shell-escape required) ---
+\lstdefinestyle{dippython}{
+  language=Python,
+  backgroundcolor=\color{dipCodeBg},
+  basicstyle=\ttfamily\if@dipcheat\scriptsize\else\small\fi,
+  keywordstyle=\color{dipNavy}\bfseries,
+  stringstyle=\color{dipTeal},
+  commentstyle=\color{dipSlate}\itshape,
+  numberstyle=\tiny\color{dipSlate},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  rulecolor=\color{dipRule},
+  xleftmargin=3pt,
+  xrightmargin=3pt,
+  aboveskip=4pt,
+  belowskip=4pt
+}
+\lstset{style=dippython}
+
+% --- Styled pedagogical containers ---
+% Note: 'breakable' is enabled only in summary mode because multicols in cheatsheet mode cannot split breakable tcolorboxes.
+\if@dipcheat
+  \tcbset{
+    dipboxcommon/.style={
+      enhanced,
+      fonttitle=\bfseries\footnotesize,
+      boxrule=0.6pt, arc=2pt,
+      left=4pt, right=4pt, top=2.5pt, bottom=2.5pt,
+      boxsep=1pt, toptitle=1.5pt, bottomtitle=1.5pt,
+      before skip=2.5pt, after skip=2.5pt
+    }
+  }
+\else
+  \tcbset{
+    dipboxcommon/.style={
+      enhanced, breakable,
+      fonttitle=\bfseries\small,
+      boxrule=0.7pt, arc=2pt,
+      left=6pt, right=6pt, top=4pt, bottom=4pt
+    }
+  }
+\fi
+
+\newtcolorbox{theorybox}[1][]{
+  dipboxcommon,
+  colback=dipLightBlue, colframe=dipNavy,
+  title={#1}
+}
+
+\newtcolorbox{formulabox}[1][]{
+  dipboxcommon,
+  colback=white, colframe=dipTeal,
+  title={#1}
+}
+
+\newtcolorbox{pitfallbox}[1][]{
+  dipboxcommon,
+  colback=dipLightRed, colframe=dipCrimson,
+  title={#1}
+}
+
+\newtcolorbox{practicebox}[1][]{
+  dipboxcommon,
+  colback=dipLightTeal, colframe=dipTeal,
+  title={#1}
+}
+
+\newtcolorbox{verifybox}[1][]{
+  dipboxcommon,
+  colback=dipLightAmber, colframe=dipAmber,
+  title={#1}
+}
+
+% --- Header banner & utility macros ---
+\newcommand{\dipbanner}[3]{%
+  \begin{tcolorbox}[enhanced, colback=dipNavy, colframe=dipNavy, arc=3pt,
+    left=10pt, right=10pt, top=8pt, bottom=8pt]
+    {\color{white}\Large\bfseries #1}\par\vspace{2pt}
+    {\color{dipLightBlue}\normalsize #2}\par\vspace{4pt}
+    {\color{white}\footnotesize #3}
+  \end{tcolorbox}
+  \vspace{4pt}
+}
+
+\newcommand{\cheatbanner}[2]{%
+  \begin{tcolorbox}[enhanced, colback=dipNavy, colframe=dipNavy, arc=2pt,
+    left=7pt, right=7pt, top=4pt, bottom=4pt]
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lr}
+      {\color{white}\normalsize\bfseries #1} & {\color{dipLightBlue}\footnotesize #2}
+    \end{tabular*}
+  \end{tcolorbox}
+  \vspace{2pt}
+}
+
+\newcommand{\code}[1]{\texttt{\if@dipcheat\scriptsize\else\small\fi\detokenize{#1}}}
+\newcommand{\Rbb}{\mathbb{R}}
+\newcommand{\Zbb}{\mathbb{Z}}
+\newcommand{\Cbb}{\mathbb{C}}
