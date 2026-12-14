@@ -1,0 +1,167 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Chapter 12: Image Pattern Classification}
+
+\begin{document}
+
+\dipbanner{Chapter 12: Image Pattern Classification}
+  {Comprehensive Theoretical \& Practical Study Summary}
+  {Gonzalez \& Woods (4e), Sec.\ 12.1--12.7 \textbar{} Companion: DIPUM3E Ch.\ 14, Sonka Ch.\ 9 \textbar{} Module: \texttt{src/dip/classification.py}}
+
+\section{Scope, Learning Goals \& End-to-End Capstone}
+
+Chapter~12 closes the digital image processing pipeline by mapping extracted spatial patterns and numerical descriptors (Ch.~11)---or raw normalized pixel arrays directly via learned hierarchical filters---into semantic class labels $\omega_1, \dots, \omega_K$. The module contrasts classical prototype matching (zero-mean NCC and Minimum Distance), optimal Bayesian Gaussian discriminant rules (LDA, QDA, Naive Bayes), from-scratch multi-layer perceptrons trained with Adam, vectorized \code{im2col} convolution and max-pooling layers verified to autograd machine precision, and a compact PyTorch Convolutional Neural Network (CNN) evaluated via confusion matrices and macro-averaged $F_1$.
+
+\begin{theorybox}[Learning Objectives (Theory + Practice)]
+\begin{itemize}
+  \item Derive zero-mean Normalized Cross-Correlation (NCC) invariance under affine brightness scaling and Minimum Distance prototype equivalence to linear dot-product boundaries.
+  \item Contrast full-covariance Quadratic Discriminant Analysis (QDA), pooled-covariance Linear Discriminant Analysis (LDA), and diagonal Naive Bayes rules under Bayes minimum-error optimality.
+  \item Derive analytical softmax cross-entropy + $L_2$ gradients for deep MLPs and verify backward passes numerically against central finite differences (\texttt{atol=1e-8}, \texttt{rtol=1e-7}).
+  \item Formulate forward and backward passes for \code{conv2d} (via \code{im2col} matrix products) and \code{maxpool2d} (via argmax index routing), matching PyTorch double-precision autograd to $<10^{-12}$.
+  \item Benchmark classical classifiers on handcrafted descriptors against end-to-end NumPy MLPs and PyTorch CNNs in \code{dip.classification} (5/5 parity \& invariant tests).
+\end{itemize}
+\end{theorybox}
+
+\section{Theoretical Foundations (Gonzalez \& Woods, Sec.\ 12.1--12.7)}
+
+\subsection{Zero-Mean NCC Template Matching \& Minimum Distance (Sec.\ 12.2)}
+
+\begin{formulabox}[Normalized Cross-Correlation \& Prototype Decision Functions]
+\textbf{1. Zero-Mean NCC:} For image $f$ and template $w$ over valid offset $(r, c)$ on window $W_{r,c}$:
+\[
+  \gamma(r, c) =
+  \frac{\sum_{(u,v)} \bigl(f(r+u, c+v) - \bar{f}_{r,c}\bigr)\bigl(w(u,v) - \bar{w}\bigr)}
+       {\sqrt{\sum_{(u,v)} \bigl(f(r+u, c+v) - \bar{f}_{r,c}\bigr)^2}\;
+        \sqrt{\sum_{(u,v)} \bigl(w(u,v) - \bar{w}\bigr)^2}}
+  \in [-1, 1].
+\]
+Mean subtraction gives illumination offset invariance; L2 energy division gives positive gain scaling invariance ($w' = a w + b, a > 0 \implies \gamma' = \gamma$).
+
+\textbf{2. Minimum Distance Classifier (Eq.\ 12-6):} Representing class $\omega_j$ by sample mean $\mathbf{m}_j \in \Rbb^D$, minimizing squared Euclidean distance $\|\mathbf{x} - \mathbf{m}_j\|_2^2 = \|\mathbf{x}\|_2^2 - 2\mathbf{x}^T\mathbf{m}_j + \|\mathbf{m}_j\|_2^2$ reduces to choosing maximum linear discriminant score:
+\[
+  d_j(\mathbf{x}) = \mathbf{x}^T \mathbf{m}_j - \frac{1}{2}\,\|\mathbf{m}_j\|_2^2.
+\]
+Decision boundaries are perpendicular bisectors between centroids $\mathbf{m}_i, \mathbf{m}_j$---optimal only when classes share equal priors and isotropic spherical covariances $\Sigma_j = \sigma^2 I$.
+\end{formulabox}
+
+\subsection{Optimum Bayes Gaussian Classifiers: QDA, LDA \& Naive Bayes (Sec.\ 12.3)}
+
+Under the $0\text{--}1$ loss minimum-error criterion, Bayes rule selects $\arg\max_j \bigl[\ln p(\mathbf{x}\mid\omega_j) + \ln P(\omega_j)\bigr]$. Modeling class conditionals as $D$-dimensional Gaussians $\mathcal{N}(\boldsymbol{\mu}_j, \Sigma_j)$ yields quadratic log-scores:
+\[
+  d_j(\mathbf{x}) = -\frac{1}{2}\ln|\Sigma_j| - \frac{1}{2}(\mathbf{x} - \boldsymbol{\mu}_j)^T \Sigma_j^{-1} (\mathbf{x} - \boldsymbol{\mu}_j) + \ln P(\omega_j).
+\]
+Three covariance parameterizations unify three classic classifiers in \code{GaussianBayesClassifier}:
+\begin{itemize}
+  \item \textbf{QDA (\code{covariance_mode="full"}):} Independent regularized $\Sigma_j + \epsilon I$ per class yields curved quadratic surfaces separating concentric or heterogeneously oriented clusters.
+  \item \textbf{LDA (\code{covariance_mode="pooled"}):} Shared within-class scatter $\Sigma$ cancels $-\frac{1}{2}\mathbf{x}^T\Sigma^{-1}\mathbf{x}$ and $-\frac{1}{2}\ln|\Sigma|$, leaving exact affine hyperplanes with weight matrix $\mathbf{W} = \mathbf{M}\Sigma^{-1}$ and bias $-\frac{1}{2}\operatorname{diag}(\mathbf{M}\Sigma^{-1}\mathbf{M}^T) + \ln P(\omega)$.
+  \item \textbf{Gaussian Naive Bayes (\code{covariance_mode="diag"}):} Assumes conditionally independent features ($\Sigma_j$ diagonal), scaling linearly in $D$ when samples are scarce.
+\end{itemize}
+
+\subsection{Neural Networks, Backpropagation \& Deep CNN Primitives (Sec.\ 12.5--12.6)}
+
+\begin{formulabox}[Softmax Cross-Entropy Backprop, Adam \& Vectorized CNN Gradients]
+\textbf{1. MLP Backpropagation:} Given logits $\mathbf{Z}_L$ over batch size $N$, probabilities $P_{nj} = e^{Z_{nj} - m_n}/\sum_k e^{Z_{nk} - m_n}$, one-hot labels $\mathbf{Y}$, and $L_2$ penalty $\frac{\lambda}{2}\sum_\ell \|W_\ell\|_F^2$, exact loss gradient starts cleanly at:
+\[
+  \delta_L = \frac{1}{N}(\mathbf{P} - \mathbf{Y}), \qquad
+  \nabla_{W_\ell}\mathcal{L} = \mathbf{A}_{\ell-1}^T \delta_\ell + \lambda W_\ell, \qquad
+  \delta_{\ell-1} = (\delta_\ell W_\ell^T) \odot g'(\mathbf{Z}_{\ell-1}).
+\]
+Hidden weights use He scaling $\sqrt{2/n_{\text{in}}}$ for ReLU vs.\ Xavier $\sqrt{1/n_{\text{in}}}$ for smooth bounded activations (\code{tanh}, \code{sigmoid}); weights update via bias-corrected mini-batch Adam ($\beta_1=0.9$, $\beta_2=0.999$).
+
+\textbf{2. CNN Forward/Backward Mechanics:} Casting 4-D patches into 2-D columns $\mathbf{C} = \operatorname{im2col}(\mathbf{X}_{\text{pad}})$ evaluates multi-channel convolution as a single BLAS matrix product $\mathbf{Y}_{\text{2D}} = \mathbf{C}\mathbf{W}_{\text{2D}}^T + \mathbf{b}$, yielding exact transposed-GEMM parameter gradients $\nabla_{\mathbf{W}_{\text{2D}}} = (\nabla\mathbf{Y}_{\text{2D}})^T \mathbf{C}$ and spatial slice scattering into $\nabla\mathbf{X}$. \code{MaxPool2d} caches the winning linear argmax coordinate per $(k\times k)$ window during forward evaluation and routes upstream gradients exclusively to those maxima.
+\end{formulabox}
+
+\section{Reproducible Benchmark Grid}
+
+\begin{practicebox}[Classical Boundaries, MLP \& Compact PyTorch CNN (\texttt{ch12\_classical\_vs\_cnn.png})]
+Generated by \code{experiments/ch12_classification_pipeline.ipynb}: contrasts linear MDC vs.\ pooled-LDA vs.\ curved QDA boundaries on synthetic distributions, hand-crafted MLP convergence, and learned first-layer spatial filters + confusion matrix of \code{train_torch_cnn} on 8x8 handwritten digits.
+\begin{center}
+\includegraphics[width=0.98\textwidth]{ch12_classical_vs_cnn.png}
+\end{center}
+\end{practicebox}
+
+\section{Practical Engineering Caveats \& Numerical Hygiene}
+
+\begin{pitfallbox}[Four Critical Chapter 12 Implementation Gotchas]
+\begin{enumerate}
+  \item \textbf{Shifted Logits \& \code{slogdet} Before Covariance Inversion:} Raw softmax $e^{z_k}$ overflows at $z_k > 709$ and covariance determinants underflow near $0$ in high dimensions. Always subtract $\max_k d_k$ before exponentiating \code{predict_proba} and compute $\ln|\Sigma_j|$ via \code{np.linalg.slogdet(Sigma + reg * I)}.
+  \item \textbf{Finite-Difference Precision Choice:} Double-precision (\code{float64}) analytical vs.\ central finite differences $(f(x+h)-f(x-h))/(2h)$ achieve $O(h^2) \approx 10^{-10}$ accuracy cleanly for smooth activations (\code{tanh}, \code{sigmoid}) and linear/convolution weights, whereas \code{float32} loses cancellation digits quickly.
+  \item \textbf{Confusion Matrix Axis Convention:} \code{confusion_matrix_metrics} aligns with \code{sklearn}: row indices represent true labels (\code{y_true}) and column indices represent predictions (\code{y_pred}), so column sums minus diagonal give false positives while row sums minus diagonal give false negatives.
+  \item \textbf{Missing-Variance Division Guard in NCC:} When template windows lie over flat constant textures, both numerator and denominator vanish. Guard \code{denom <= 1e-12} (returning $0$ instead of \code{NaN}) and clip final correlations strictly to $[-1.0, 1.0]$.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{Core Module Reference: \texttt{src/dip/classification.py}}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.2cm} X@{}}
+\toprule
+\textbf{Symbol / Signature} & \textbf{Contract, Parameters \& Output} \\
+\midrule
+\code{template_match_ncc(image, template)} & Vectorized zero-mean NCC map on valid \code{(H-tH+1, W-tW+1)} support + best \code{(row, col)} location. \\
+\code{MinimumDistanceClassifier} & Mean-prototype Euclidean classifier with linear score \code{decision_function}, \code{predict}, and \code{score}. \\
+\code{GaussianBayesClassifier(*, covariance_mode="full", priors=None, reg=1e-6)} & Supports \code{"full"} (QDA), \code{"pooled"} (LDA with \code{coef_}/\code{intercept_}), and \code{"diag"} (Naive Bayes) + shifted \code{predict_proba}. \\
+\code{MLPClassifierNumPy(input_dim, hidden_dims, num_classes, *, activation="relu", weight_decay=0.0, random_state=0)} & He/Xavier-initialized NumPy MLP exposing exact \code{forward}, \code{loss_and_grads}, \code{fit} (Adam), and \code{score}. \\
+\code{conv2d_forward(x, w, b, *, stride=1, padding=0)}, \code{conv2d_backward(dout, cache)} & Strided \code{sliding_window_view} (\code{im2col}) 4-D convolution and exact \code{(dx, dw, db)} gradients with \code{Conv2DCache}. \\
+\code{maxpool2d_forward(x, *, kernel_size=2, stride=2)}, \code{maxpool2d_backward(dout, cache)} & Winning-argmax window pooling and exact gradient scatter with \code{MaxPool2DCache}. \\
+\code{confusion_matrix_metrics(y_true, y_pred, *, num_classes=None)} & Computes $K\times K$ matrix, overall accuracy, per-class precision/recall/F1, and unweighted \code{macro_f1}. \\
+\code{train_torch_cnn(images_train, labels_train, *, images_val=None, labels_val=None, epochs=20, lr=3e-3, batch_size=64, seed=0)} & Trains compact 2-layer PyTorch CNN returning model, training curves, \code{(8,1,3,3)} \code{conv1_filters}, and validation predictions. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Bayesian LDA/QDA comparison, NumPy MLP classification, and PyTorch CNN metrics.}]
+from sklearn.datasets import load_digits
+from sklearn.model_selection import train_test_split
+from dip.classification import (
+    GaussianBayesClassifier, MLPClassifierNumPy,
+    confusion_matrix_metrics, train_torch_cnn,
+)
+
+digits = load_digits()
+X_tr, X_te, y_tr, y_te = train_test_split(
+    digits.data / 16.0, digits.target, test_size=0.25, stratify=digits.target, random_state=42
+)
+mlp = MLPClassifierNumPy(64, (64, 32), 10, activation="relu", weight_decay=1e-4, random_state=7)
+mlp.fit(X_tr, y_tr, epochs=80, lr=8e-3, batch_size=64)
+stats = confusion_matrix_metrics(y_te, mlp.predict(X_te), num_classes=10)
+
+cnn_out = train_torch_cnn(X_tr.reshape(-1, 8, 8), y_tr, images_val=X_te.reshape(-1, 8, 8), labels_val=y_te, epochs=12)
+assert stats["accuracy"] > 0.94 and cnn_out["val_acc"] > 0.88
+\end{lstlisting}
+
+\section{Quantitative Verification Contract (\texttt{tests/test\_classification.py})}
+
+\begin{verifybox}[Chapter 12 Automated Unit Test Suite (5/5 Tests Passing)]
+\begin{enumerate}
+  \item \code{test_template_match_ncc_locates_exact_patch_and_matches_skimage}: Matches \code{skimage.feature.match_template} to \code{atol=1e-9} and stays invariant under affine scaling \texttt{0.7*tpl + 0.18}.
+  \item \code{test_minimum_distance_and_gaussian_bayes_linear_quadratic_boundaries}: Verifies spherical MDC ($>96\%$), tilted LDA hyperplane cosine similarity $>0.995$ vs.\ $\Sigma^{-1}(\boldsymbol{\mu}_1-\boldsymbol{\mu}_0)$ beating MDC ($>0.15$ margin), concentric QDA ($>90\%$) beating pooled ($>0.30$ margin), and \code{diag} parity vs.\ \code{GaussianNB}.
+  \item \code{test_mlp_finite_difference_gradient_check_and_digits_training}: Confirms \code{tanh}/\code{sigmoid} + $L_2$ backprop gradients match central finite diffs (\code{atol=1e-8, rtol=1e-7}) and hits $>94\%$ test accuracy on \code{load_digits}.
+  \item \code{test_conv2d_and_maxpool2d_finite_difference_and_torch_parity}: Checks finite diffs ($<10^{-8}$) and double-precision PyTorch autograd parity ($<10^{-12}$) for \code{dx, dw, db} (\code{stride=2, padding=1}) and \code{maxpool2d}.
+  \item \code{test_pytorch_cnn_smoke_and_confusion_metrics_on_digits}: Confirms loss drops $<0.35\times$, \code{val_acc > 0.88}, \code{conv1_filters} shape \code{(8, 1, 3, 3)}, and exact \code{macro_f1 > 0.85}.
+\end{enumerate}
+Command: \code{pytest tests/test_classification.py -v}
+\end{verifybox}
+
+\section{Self-Check Questions \& Concise Solutions}
+
+\begin{enumerate}
+  \item \textbf{Pooled LDA Hyperplane Collapse:} Why does assuming shared covariance $\Sigma_j = \Sigma$ turn quadratic Bayes scores into linear hyperplanes?
+  \\ \emph{Answer:} Expanding $(\mathbf{x}-\boldsymbol{\mu}_j)^T\Sigma^{-1}(\mathbf{x}-\boldsymbol{\mu}_j)$ shares the quadratic form $\mathbf{x}^T\Sigma^{-1}\mathbf{x}$ and $\ln|\Sigma|$ equally across every class $j$, so subtracting scores leaves purely linear terms $\mathbf{x}^T\Sigma^{-1}(\boldsymbol{\mu}_j - \boldsymbol{\mu}_k) + \text{const}$.
+
+  \item \textbf{Minimum Distance vs.\ Mahalanobis Correlation Failure:} When can Minimum Distance Classification fail severely even on linearly separable Gaussian classes?
+  \\ \emph{Answer:} Whenever clusters are strongly sheared/elongated along non-isotropic axes ($\Sigma \neq \sigma^2 I$). Euclidean distance ignores covariance orientation and slashes perpendicularly through elongated wings, whereas pooled LDA rotates the boundary via $\Sigma^{-1}(\boldsymbol{\mu}_1 - \boldsymbol{\mu}_0)$.
+
+  \item \textbf{NCC Brightness Scaling Invariance:} Why does \code{template_match_ncc} localize a patch scaled by $0.7w + 0.18$ without re-normalizing the input image?
+  \\ \emph{Answer:} Subtracting window mean eliminates $+0.18$ while dividing both numerator and denominator by template norm cancels the positive scalar $0.7$, leaving correlation scores identical everywhere.
+
+  \item \textbf{Conv2D \code{im2col} Transpose Identity:} If forward \code{im2col} convolution forms $\mathbf{Y} = \mathbf{C}\mathbf{W}^T$, what matrix dimensions produce weight gradient $\nabla_\mathbf{W}$ and column gradient $\nabla_\mathbf{C}$?
+  \\ \emph{Answer:} With $\mathbf{C} \in \Rbb^{M\times K}$ ($M = N H_{\text{out}} W_{\text{out}}$, $K = C_{\text{in}} k_h k_w$) and $\mathbf{W} \in \Rbb^{C_{\text{out}}\times K}$, chain rule yields $\nabla_\mathbf{W} = (\nabla\mathbf{Y})^T \mathbf{C} \in \Rbb^{C_{\text{out}}\times K}$ and $\nabla_\mathbf{C} = (\nabla\mathbf{Y})\mathbf{W} \in \Rbb^{M\times K}$ before overlap accumulation back to $\mathbf{X}$.
+
+  \item \textbf{Macro-F1 vs.\ Overall Accuracy Under Class Imbalance:} Why should multi-class pattern evaluators always report \code{macro_f1} alongside \code{accuracy}?
+  \\ \emph{Answer:} Overall accuracy weights classes strictly by sample frequency, hiding collapsed recall on minority classes; \code{macro_f1} averages classwise harmonic F1 uniformly, penalizing any unpredicted class severely.
+\end{enumerate}
+
+\end{document}

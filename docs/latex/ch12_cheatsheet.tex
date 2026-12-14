@@ -1,0 +1,73 @@
+\documentclass[9pt]{article}
+\usepackage[cheatsheet]{dip_study}
+
+\title{Chapter 12 Cheat Sheet}
+
+\begin{document}
+
+\cheatbanner{Ch.\ 12 Cheat Sheet: Image Pattern Classification}{Gonzalez \& Woods (4e), Sec.\ 12.1--12.7 \textbar{} \texttt{dip.classification}}
+
+\begin{multicols*}{3}
+\setlength{\columnsep}{10pt}
+\setlength{\columnseprule}{0.4pt}
+
+\section*{1. NCC \& Prototype Rules}
+\begin{itemize}
+  \item \textbf{Zero-Mean NCC:} Subtract local patch mean $\bar{f}_{r,c}$ and template mean $\bar{w}$, divide by L2 norms $\implies$ invariant to $a w + b$ ($a>0$), output $\in [-1, 1]$.
+  \item \textbf{Min Distance (Eq.\ 12-6):} $d_j(\mathbf{x}) = \mathbf{x}^T\mathbf{m}_j - \frac{1}{2}\|\mathbf{m}_j\|_2^2$ (optimal only for spherical equal-var isotropic clusters).
+\end{itemize}
+\begin{formulabox}[Optimum Bayes Gaussian ($d_j(\mathbf{x})$)]
+$d_j(\mathbf{x}) = -\frac{1}{2}\ln|\Sigma_j| - \frac{1}{2}(\mathbf{x}-\boldsymbol{\mu}_j)^T\Sigma_j^{-1}(\mathbf{x}-\boldsymbol{\mu}_j) + \ln P(\omega_j)$.
+\end{formulabox}
+\begin{itemize}
+  \item \code{"full"} $\to$ QDA (curved boundaries; concentric clusters).
+  \item \code{"pooled"} $\to$ LDA hyperplane $\mathbf{w}=\Sigma^{-1}\boldsymbol{\mu}_j$ (cancels $\mathbf{x}^T\Sigma^{-1}\mathbf{x}$).
+  \item \code{"diag"} $\to$ Gaussian Naive Bayes (diagonal variance only).
+\end{itemize}
+
+\columnbreak
+
+\section*{2. Backprop, Adam \& Vectorized CNN}
+\begin{formulabox}[Softmax Cross-Entropy + L2 Backprop]
+$\delta_L = \frac{1}{N}(\mathbf{P}-\mathbf{Y})$, \quad
+$\nabla_{W_\ell}\mathcal{L} = \mathbf{A}_{\ell-1}^T\delta_\ell + \lambda W_\ell$, \\
+$\delta_{\ell-1} = (\delta_\ell W_\ell^T)\odot g'(\mathbf{Z}_{\ell-1})$, Adam ($\beta_1{=}0.9, \beta_2{=}0.999$).
+\end{formulabox}
+\begin{itemize}
+  \item \textbf{Weight Init:} He $\sqrt{2/n_{\text{in}}}$ for \code{relu}; Xavier $\sqrt{1/n_{\text{in}}}$ else.
+  \item \textbf{Conv2D (\code{im2col}):} $\mathbf{Y}=\mathbf{C}\mathbf{W}^T+\mathbf{b}$; $\nabla\mathbf{W}=(\nabla\mathbf{Y})^T\mathbf{C}$; scatter $(\nabla\mathbf{Y})\mathbf{W}$ to $\nabla\mathbf{X}$ and crop padding.
+  \item \textbf{MaxPool2D:} Cache winning argmax index per $k{\times}k$ window; route gradient solely to winner.
+\end{itemize}
+
+\section*{3. Critical Pitfalls \& Conventions}
+\begin{pitfallbox}[Ch.\ 12 Traps]
+\begin{itemize}
+  \item Use shifted softmax ($d_j - \max d$) and \code{slogdet} to stop overflow.
+  \item Check central finite diffs in \code{float64}; \code{cm[y_true, y_pred]} puts truths on rows and predictions on columns.
+\end{itemize}
+\end{pitfallbox}
+
+\columnbreak
+
+\section*{4. \texttt{dip.classification} API}
+\begin{practicebox}[Exports (\texttt{src/dip/classification.py})]
+\begin{itemize}
+  \item \textbf{Classical:} \code{template_match_ncc}, \code{MinimumDistanceClassifier}, \code{GaussianBayesClassifier}.
+  \item \textbf{NumPy NN:} \code{MLPClassifierNumPy}, \code{Conv2DCache}, \code{conv2d_forward}, \code{conv2d_backward}, \code{MaxPool2DCache}, \code{maxpool2d_forward}, \code{maxpool2d_backward}.
+  \item \textbf{PyTorch / Eval:} \code{train_torch_cnn}, \code{confusion_matrix_metrics}.
+\end{itemize}
+\end{practicebox}
+
+\section*{5. \texttt{tests/test\_classification.py} (5/5)}
+\begin{verifybox}[Verified Parity \& Invariants]
+(1) NCC \code{1e-9} vs.\ \code{skimage} + affine gain inv.; (2) MDC vs.\ LDA ($\cos > 0.995$) vs.\ QDA ($>0.30$ jump) + \code{GaussianNB}; (3) MLP finite diff \code{1e-8/1e-7} + digits $>94\%$; (4) Conv2D/MaxPool finite diff $<10^{-8}$ \& PyTorch autograd $<10^{-12}$; (5) PyTorch CNN \code{val_acc > 0.88} \& \code{macro_f1 > 0.85}.
+\end{verifybox}
+\begin{lstlisting}
+pytest tests/test_classification.py -v
+make -C docs/latex ch12   # local PDF
+make -C docs/latex all    # all Ch. 1-12
+make -C docs/latex zip    # Overleaf zip
+\end{lstlisting}
+
+\end{multicols*}
+\end{document}

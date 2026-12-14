@@ -25,7 +25,7 @@ dip-python-lab/
 ├── Dockerfile                  # Reproducible OCI container image for GHCR Packages
 ├── .github/workflows/          # GitHub Actions CI, Release & GHCR package automation
 ├── docs/                       # Roadmap, MATLAB pitfalls & LaTeX study guides
-│   └── latex/                  # Portable .tex summaries, cheat sheets & Makefile (Ch. 1+)
+│   └── latex/                  # Portable .tex summaries, cheat sheets & Makefile (Ch. 1–12)
 ├── src/dip/                    # From-scratch NumPy/SciPy modules organized by chapter
 │   ├── utils.py                # Safe dtype scaling, synthetic phantoms, MSE/PSNR/SSIM
 │   ├── fundamentals.py         # Ch 2: sampling, quantization, interpolation, connectivity, distance
@@ -60,7 +60,7 @@ dip-python-lab/
 | 9 | Morphological Image Processing | `dip.morphology` · [TeX Summary](docs/latex/ch09_summary.tex) · [Cheat Sheet](docs/latex/ch09_cheatsheet.tex) | Complete (4 tests) |
 | 10 | Image Segmentation | `dip.segmentation` · [TeX Summary](docs/latex/ch10_summary.tex) · [Cheat Sheet](docs/latex/ch10_cheatsheet.tex) | Complete (4 tests) |
 | 11 | Feature Extraction | `dip.features` · [TeX Summary](docs/latex/ch11_summary.tex) · [Cheat Sheet](docs/latex/ch11_cheatsheet.tex) | Complete (8 tests) |
-| 12 | Image Pattern Classification | `dip.classification` | Complete (5 tests) |
+| 12 | Image Pattern Classification | `dip.classification` · [TeX Summary](docs/latex/ch12_summary.tex) · [Cheat Sheet](docs/latex/ch12_cheatsheet.tex) | Complete (5 tests) |
 
 **All 12 chapters complete — 73/73 automated `pytest` invariants & library-parity checks passing.**
 
