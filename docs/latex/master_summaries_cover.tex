@@ -1,0 +1,76 @@
+\documentclass[10pt]{article}
+\usepackage[summary]{dip_study}
+
+\title{Digital Image Processing in Python: Master Study Compendium}
+
+\begin{document}
+\thispagestyle{empty}
+
+\vspace*{14pt}
+\dipbanner{Digital Image Processing in Python: Master Study Compendium}
+  {Chapters 1--12 Complete Theoretical Derivations, Numerical Caveats \& Clean-Room Engineering Reference}
+  {Author: Wasim Hezam \textbar{} Primary Spine: Gonzalez \& Woods (4e, 2018) \textbar{} Release Edition: v1.1.0}
+
+\vspace{10pt}
+\begin{theorybox}[Scholarly Scope, Clean-Room Policy \& Repository Metrics]
+\begin{itemize}
+  \item \textbf{Primary Spine:} Rafael C.\ Gonzalez \& Richard E.\ Woods, \emph{Digital Image Processing} (4th Edition, Global Edition, Pearson Education, 2018), covering Chapters~1 through~12 end-to-end.
+  \item \textbf{Companion Literature:} Anil K.\ Jain (\emph{Fundamentals of Digital Image Processing}, 1989) for sampling, stochastic, and transform proofs; Milan Sonka, Vaclav Hlavac \& Roger Boyle (\emph{Image Processing, Analysis, and Machine Vision}, 4th ed., 2015) for morphology, segmentation, SIFT+RANSAC, and pattern recognition; Gonzalez, Woods \& Eddins (3rd ed., 2020) consulted strictly as a conceptual project reference.
+  \item \textbf{Clean-Room Open-Source Implementation:} Written entirely in Python~3.11+ (\code{NumPy}, \code{SciPy}, \code{scikit-image}, \code{OpenCV}, \code{PyWavelets}, \code{scikit-learn}, \code{PyTorch}, \code{Matplotlib}) under the MIT License (\code{ATTRIBUTION.md}). Zero copyrighted figures, lecture slides, or proprietary MATLAB code are redistributed.
+  \item \textbf{Verified Engineering Scale:} \textbf{12} Python chapter modules (\textbf{5,383} lines, \textbf{203} public exports) backed by \textbf{73} automated \code{pytest} invariant \& library-parity checks (\textbf{2,153} test lines), \textbf{12} reproducible notebooks, and \textbf{12} diagnostic visual benchmark grids.
+\end{itemize}
+\end{theorybox}
+
+\vspace{8pt}
+\begin{practicebox}[How to Print \& Study With the Two Master Booklets]
+This compendium pairs two synchronized printable binders engineered in pure ASCII LaTeX:
+\begin{enumerate}
+  \item \textbf{Master Summaries Booklet (\texttt{dip-master-summaries-booklet.pdf}):} Combines this 2-page portrait front matter with all 12 full chapter study summaries (\code{ch01_summary.pdf}--\code{ch12_summary.pdf}, US Letter portrait \code{612 x 792 pts}). Designed for two-sided duplex printing on standard paper without orphaned blank cover backs.
+  \item \textbf{Master Cheat Sheets Booklet (\texttt{dip-master-cheatsheets-booklet.pdf}):} Packs all 12 single-page 3-column landscape reference cards (\code{ch01_cheatsheet.pdf}--\code{ch12_cheatsheet.pdf}, US Letter landscape \code{792 x 612 pts}) into 12 crisp pages (exactly 6 duplex printed sheets) for rapid exam revision and formula lookup.
+  \item \textbf{Workflow Tip:} Review each chapter's 1-page landscape card for formulas and library pitfalls first, then inspect the summary's worked self-check questions, benchmark figures, and unit-test contracts.
+\end{enumerate}
+\end{practicebox}
+
+\newpage
+\setcounter{page}{2}
+
+\section*{Master Chapter Index \& Verification Summary}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}c >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.05cm} c c@{}}
+\toprule
+\textbf{Ch.} & \textbf{Chapter Title \& Core Theory Scope} & \textbf{Python Module} & \textbf{Exports / Tests} & \textbf{Figure} \\
+\midrule
+1 & Introduction \& Engineering Setup (Sec.\ 1.1--1.5) & \code{dip.utils} & 7 / 6 & --- \\
+2 & Digital Image Fundamentals (Sec.\ 2.1--2.6, Jain Ch.\ 4) & \code{dip.fundamentals} & 10 / 8 & Ch.\ 2 \\
+3 & Intensity \& Spatial Filtering (Sec.\ 3.2--3.8) & \code{dip.spatial} & 24 / 11 & Ch.\ 3 \\
+4 & Filtering in the Frequency Domain (Sec.\ 4.1--4.11) & \code{dip.frequency} & 20 / 7 & Ch.\ 4 \\
+5 & Image Restoration \& CT Radon FBP (Sec.\ 5.1--5.11) & \code{dip.restoration} & 14 / 4 & 2 grids \\
+6 & Color Image Processing (Sec.\ 6.1--6.7, Di Zenzo) & \code{dip.color} & 19 / 7 & Ch.\ 6 \\
+7 & Wavelet \& Unitary Image Transforms (Sec.\ 7.1--7.10) & \code{dip.transforms} & 24 / 4 & Ch.\ 7 \\
+8 & Compression \& Watermarking (Sec.\ 8.1--8.12) & \code{dip.compression} & 23 / 5 & Ch.\ 8 \\
+9 & Morphological Image Processing (Sec.\ 9.1--9.8) & \code{dip.morphology} & 24 / 4 & Ch.\ 9 \\
+10 & Image Segmentation (Sec.\ 10.1--10.7, Watershed/SLIC) & \code{dip.segmentation} & 11 / 4 & Ch.\ 10 \\
+11 & Feature Extraction (Sec.\ 11.1--11.7, SIFT+RANSAC) & \code{dip.features} & 15 / 8 & Ch.\ 11 \\
+12 & Pattern Classification \& CNNs (Sec.\ 12.1--12.7) & \code{dip.classification} & 12 / 5 & Ch.\ 12 \\
+\midrule
+\textbf{All} & \textbf{Complete 12-Chapter Graduate Pipeline} & \textbf{12 Modules} & \textbf{203 / 73} & \textbf{12 PNGs} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vspace{6pt}
+\begin{verifybox}[Reproducible Build, CI \& Master Booklet Commands]
+\begin{lstlisting}
+# 1. Verify full 12-chapter code & notebook quality locally (requires dip conda env)
+pytest -v && ruff format --check src tests experiments/*.ipynb && ruff check src tests
+
+# 2. Rebuild individual chapter PDFs, printable master booklets & Overleaf bundle
+make -C docs/latex all booklets zip
+\end{lstlisting}
+Repository: \texttt{https://github.com/wasimhezam/dip-python-lab} \\
+Companion Brief: \code{docs/wednesday_presentation_brief.md}
+\end{verifybox}
+
+\end{document}

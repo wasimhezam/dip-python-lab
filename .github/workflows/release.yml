@@ -29,7 +29,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgl1 libglib2.0-0 \
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
-            texlive-fonts-recommended lmodern zip
+            texlive-fonts-recommended lmodern zip poppler-utils
 
       - name: Install CPU PyTorch, dev, and build tools
         run: |
@@ -45,16 +45,16 @@ jobs:
           python -m build
           twine check dist/*
 
-      - name: Compile LaTeX study guides, cheat sheets & Overleaf bundle
-        run: make -C docs/latex all zip
+      - name: Compile LaTeX study guides, master booklets & Overleaf bundle
+        run: make -C docs/latex all booklets zip
 
       - name: Stage PDF & Overleaf release archives
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p release_assets
-          cp docs/latex/*.pdf docs/latex/dip-latex-overleaf.zip release_assets/
-          (cd docs/latex && zip -r "../../release_assets/dip-python-lab-${TAG_NAME}-study-pdfs.zip" *.pdf)
+          cp docs/latex/ch*.pdf docs/latex/dip-master-*.pdf docs/latex/dip-latex-overleaf.zip release_assets/
+          (cd docs/latex && zip -r "../../release_assets/dip-python-lab-${TAG_NAME}-study-pdfs.zip" ch*.pdf dip-master-*.pdf)
 
       - name: Publish GitHub Release with Python packages, compiled PDFs & Overleaf bundle
         uses: softprops/action-gh-release@v2

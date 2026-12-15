@@ -2,10 +2,14 @@
 # Supports pdflatex (default on Overleaf / TeX Live), xelatex, or tectonic.
 
 TEX_ENGINE := $(shell command -v pdflatex || command -v xelatex || command -v tectonic)
+PDF_MERGER := $(shell command -v pdfunite || command -v gs)
 TEX_SRCS   := $(wildcard ch*.tex)
 PDFS       := $(TEX_SRCS:.tex=.pdf)
+SUMMARY_PDFS := $(sort $(patsubst %.tex,%.pdf,$(wildcard ch*_summary.tex)))
+CHEAT_PDFS   := $(sort $(patsubst %.tex,%.pdf,$(wildcard ch*_cheatsheet.tex)))
+BOOKLETS     := dip-master-summaries-booklet.pdf dip-master-cheatsheets-booklet.pdf
 
-.PHONY: all ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09 ch10 ch11 ch12 zip clean help
+.PHONY: all booklets ch01 ch02 ch03 ch04 ch05 ch06 ch07 ch08 ch09 ch10 ch11 ch12 zip clean help
 
 all: $(PDFS)
 
@@ -33,6 +37,30 @@ ch11: ch11_summary.pdf ch11_cheatsheet.pdf
 
 ch12: ch12_summary.pdf ch12_cheatsheet.pdf
 
+booklets: $(BOOKLETS)
+
+dip-master-summaries-booklet.pdf: master_summaries_cover.pdf $(SUMMARY_PDFS)
+	@if [ -z "$(PDF_MERGER)" ]; then \
+		echo "Error: Install poppler-utils (pdfunite) or ghostscript (gs) to merge printable booklets."; \
+		exit 1; \
+	fi
+	@case "$(notdir $(PDF_MERGER))" in \
+		pdfunite) "$(PDF_MERGER)" master_summaries_cover.pdf $(SUMMARY_PDFS) "$@" ;; \
+		*) "$(PDF_MERGER)" -dBATCH -dNOPAUSE -q -sDEVICE=pdfwrite -sOutputFile="$@" master_summaries_cover.pdf $(SUMMARY_PDFS) ;; \
+	esac
+	@echo "Created $(CURDIR)/$@."
+
+dip-master-cheatsheets-booklet.pdf: $(CHEAT_PDFS)
+	@if [ -z "$(PDF_MERGER)" ]; then \
+		echo "Error: Install poppler-utils (pdfunite) or ghostscript (gs) to merge printable booklets."; \
+		exit 1; \
+	fi
+	@case "$(notdir $(PDF_MERGER))" in \
+		pdfunite) "$(PDF_MERGER)" $(CHEAT_PDFS) "$@" ;; \
+		*) "$(PDF_MERGER)" -dBATCH -dNOPAUSE -q -sDEVICE=pdfwrite -sOutputFile="$@" $(CHEAT_PDFS) ;; \
+	esac
+	@echo "Created $(CURDIR)/$@."
+
 %.pdf: %.tex dip_study.sty
 	@if [ -z "$(TEX_ENGINE)" ]; then \
 		echo "Error: Install TeX Live (pdflatex), tectonic, or upload docs/latex/ + experiments/figures/ to Overleaf (make zip)."; \
@@ -57,7 +85,8 @@ clean:
 
 help:
 	@echo "Targets:"
-	@echo "  make all   - Compile every chXX_*.tex file into PDF"
+	@echo "  make all      - Compile every chXX_*.tex file into PDF"
+	@echo "  make booklets - Merge printable master summaries & landscape cheat sheets booklets"
 	@echo "  make ch01  - Compile Chapter 1 summary and cheat sheet"
 	@echo "  make ch02  - Compile Chapter 2 summary and cheat sheet"
 	@echo "  make ch03  - Compile Chapter 3 summary and cheat sheet"

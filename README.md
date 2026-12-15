@@ -136,7 +136,7 @@ Open the repository folder directly in VS Code (`code .`). Workspace settings in
 
 ### LaTeX Study Summaries & Cheat Sheets
 
-Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Pre-compiled PDFs, `dip-python-lab-<tag>-study-pdfs.zip`, and `dip-latex-overleaf.zip` are attached to GitHub Releases (`v1.1.0+`), or you can build locally with `make -C docs/latex ch01` (`all`) and bundle for Overleaf with `make -C docs/latex zip`.
+Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Pre-compiled PDFs, `dip-python-lab-<tag>-study-pdfs.zip`, and `dip-latex-overleaf.zip` are attached to GitHub Releases (`v1.1.0+`), or you can build individual PDFs and combined printable master booklets locally with `make -C docs/latex all booklets` and bundle for Overleaf with `make -C docs/latex zip`.
 
 ---
 
