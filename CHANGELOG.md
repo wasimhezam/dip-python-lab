@@ -2,6 +2,20 @@
 
 All notable milestones of **dip-python-lab** are documented in this file.
 
+## [1.1.0] — 2026-12-15
+
+Complete LaTeX study pack (Chapters 1–12 summaries + single-page landscape cheat sheets), Wednesday course methodology brief, and automated GitHub Release PDF publishing.
+
+### Added & Improved
+- **Chapters 1–12 LaTeX Study Guides & Cheat Sheets (`docs/latex/`):**
+  - Portable TeX Live / Overleaf / Tectonic styling (`dip_study.sty`) and `Makefile` targets (`ch01`–`ch12`, `all`, `zip`, `clean`).
+  - `12` comprehensive chapter summaries (`ch01_summary.tex`–`ch12_summary.tex`, 5–8 pages each) covering derivations, implementation pitfalls, module APIs, unit tests, embedded benchmark figures, and self-check solutions.
+  - `12` single-page landscape cheat sheets (`ch01_cheatsheet.tex`–`ch12_cheatsheet.tex`, strictly 1 page `792 x 612 pts` each) verified with `tectonic` and `pdfinfo` (`0` overfull warnings) plus `dip-latex-overleaf.zip`.
+- **Course Check-In & Technical Report (`docs/`):**
+  - Added [`docs/wednesday_presentation_brief.md`](docs/wednesday_presentation_brief.md) with an executive methodology summary, timed presentation talk track, full chapter-by-chapter technical breakdown, Q&A defense, and live demo runbook.
+- **Automated Release PDF Assets (`.github/workflows/release.yml`):**
+  - Extended tag-triggered release CI to compile all `24` chapter PDFs, bundle `dip-python-lab-<tag>-study-pdfs.zip` and `dip-latex-overleaf.zip`, and attach them directly alongside Python wheel and sdist packages.
+
 ## [1.0.0] — 2026-12-14
 
 First complete release covering all 12 chapters of Rafael C. Gonzalez & Richard E. Woods (*Digital Image Processing*, 4th ed., 2018) with automated invariants, library-parity checks, reproducible notebooks, and visual benchmarks.

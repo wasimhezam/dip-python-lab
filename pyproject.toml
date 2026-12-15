@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dip-python-lab"
-version = "1.0.0"
+version = "1.1.0"
 description = "Clean-room Python implementations, invariant tests, and visual benchmarks for Master's Digital Image Processing."
 readme = "README.md"
 license = "MIT"

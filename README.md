@@ -121,7 +121,7 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 python -m ipykernel install --user --name dip --display-name "Python (dip)"
 
 # Option B: Direct pip install from GitHub Release tag (core package or [dl])
-pip install "dip-python-lab @ git+https://github.com/wasimhezam/dip-python-lab.git@v1.0.0"
+pip install "dip-python-lab @ git+https://github.com/wasimhezam/dip-python-lab.git@v1.1.0"
 
 # Option C: Pull pre-built container package (GitHub Packages / GHCR)
 docker pull ghcr.io/wasimhezam/dip-python-lab:latest
@@ -136,7 +136,7 @@ Open the repository folder directly in VS Code (`code .`). Workspace settings in
 
 ### LaTeX Study Summaries & Cheat Sheets
 
-Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Build PDFs locally with `make -C docs/latex ch01` (or `ch02`, `all`) using `pdflatex` / `xelatex` / `tectonic`, or generate a self-contained Overleaf bundle with `make -C docs/latex zip`.
+Each completed chapter pairs a full theoretical + practical study summary (`docs/latex/chXX_summary.tex`) with a landscape quick-reference cheat sheet (`docs/latex/chXX_cheatsheet.tex`). Pre-compiled PDFs, `dip-python-lab-<tag>-study-pdfs.zip`, and `dip-latex-overleaf.zip` are attached to GitHub Releases (`v1.1.0+`), or you can build locally with `make -C docs/latex ch01` (`all`) and bundle for Overleaf with `make -C docs/latex zip`.
 
 ---
 

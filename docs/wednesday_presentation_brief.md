@@ -18,7 +18,7 @@ Instead of relying on proprietary runtime toolboxes or unverified ad-hoc scripts
 | **Reproducible Notebooks (`experiments/`)** | `12` Jupyter notebooks (`ch02`–`ch12` + starter demo) | Ruff formatted & lint-clean; CI-checked |
 | **Visual Benchmark Grids (`experiments/figures/`)** | `12` high-resolution diagnostic PNG panels | Embedded in `README.md` and chapter PDFs |
 | **Study Docs & LaTeX Pack (`docs/latex/`)** | `25` `.tex`/`.sty` sources + `Makefile` (`Ch. 1–12`) | **24 PDFs** compiled via `tectonic` (`0` overfull warnings) + Overleaf zip |
-| **Packaging, CI & Attribution** | `Dockerfile`, `CITATION.cff`, `CHANGELOG.md`, `ATTRIBUTION.md`, GitHub Actions CI | Clean-room MIT code + scholarly citations; tag `v1.0.0` published |
+| **Packaging, CI & Attribution** | `Dockerfile`, `CITATION.cff`, `CHANGELOG.md`, `ATTRIBUTION.md`, GitHub Actions CI | Clean-room MIT code + scholarly citations; Release `v1.1.0` with PDFs |
 
 ### Four-Stage Workflow Per Chapter (Stage A $\rightarrow$ Stage D)
 Every chapter followed one repeatable academic-engineering loop ([`docs/MASTER_PLAN.md`](MASTER_PLAN.md)):

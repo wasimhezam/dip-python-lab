@@ -23,10 +23,13 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Install OpenCV system runtime libraries
+      - name: Install OpenCV runtime & TeX Live PDF build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libglib2.0-0 \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended lmodern zip
 
       - name: Install CPU PyTorch, dev, and build tools
         run: |
@@ -42,11 +45,24 @@ jobs:
           python -m build
           twine check dist/*
 
-      - name: Publish GitHub Release with wheel and sdist assets
+      - name: Compile LaTeX study guides, cheat sheets & Overleaf bundle
+        run: make -C docs/latex all zip
+
+      - name: Stage PDF & Overleaf release archives
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p release_assets
+          cp docs/latex/*.pdf docs/latex/dip-latex-overleaf.zip release_assets/
+          (cd docs/latex && zip -r "../../release_assets/dip-python-lab-${TAG_NAME}-study-pdfs.zip" *.pdf)
+
+      - name: Publish GitHub Release with Python packages, compiled PDFs & Overleaf bundle
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist/*
+          files: |
+            dist/*
+            release_assets/*
 
   publish-container:
     needs: build-and-release
