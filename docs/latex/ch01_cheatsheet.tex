@@ -81,7 +81,7 @@ Double RGB & 3 & \code{float64} & $24.00\,\text{MiB}$ \\
 $\text{MSE}(R,T) = \frac{1}{|\Omega|}\sum_{p\in\Omega}\bigl(R(p)-T(p)\bigr)^2$, \quad
 $\text{PSNR}(R,T;D) = 10\log_{10}\!\left(\frac{D^2}{\text{MSE}}\right)\,\text{dB}$.
 \end{formulabox}
-\begin{pitfallbox}[Metric Traps]
+\begin{pitfallbox}[Metric Pitfalls]
 \begin{itemize}
   \item Identical arrays $\implies \text{MSE}=0,\;\text{PSNR}=+\infty$.
   \item Mismatched \code{data_range}: $D=255$ on $[0,1]$ floats adds $+20\log_{10}(255)\approx +48.13\,\text{dB}$ bias!
@@ -89,7 +89,7 @@ $\text{PSNR}(R,T;D) = 10\log_{10}\!\left(\frac{D^2}{\text{MSE}}\right)\,\text{dB
 \end{itemize}
 \end{pitfallbox}
 
-\section*{6. Five MATLAB-to-Python Traps}
+\section*{6. Five MATLAB-to-Python Pitfalls}
 \begin{enumerate}
   \item \textbf{Coords:} NumPy 0-based \code{img[row, col]} vs.\ OpenCV \code{(width, height)} resize / \code{(x, y)} draw.
   \item \textbf{Memory:} NumPy defaults to \code{'C'} row-major (MATLAB uses \code{'F'} column-major).
@@ -100,7 +100,7 @@ $\text{PSNR}(R,T;D) = 10\log_{10}\!\left(\frac{D^2}{\text{MSE}}\right)\,\text{dB
 
 \columnbreak
 
-\section*{7. \texttt{dip.utils} Quick API Reference}
+\section*{7. \texttt{dip.utils} API (7 Exports Total)}
 \begin{practicebox}[Scaling \& Fidelity Contracts]
 \begin{itemize}
   \item \code{to_float64(img)}: requires \code{ndim in (2,3)}. Scales unsigned ints by \code{iinfo(dtype).max}; keeps floats unscaled; rejects signed ints (\code{TypeError}).

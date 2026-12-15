@@ -55,7 +55,7 @@ Unfiltered backprojection suffers $1/r$ blurring from $1/|\omega|$ DC crowding. 
 \columnbreak
 
 \section*{5. Critical Pitfalls \& Parity}
-\begin{pitfallbox}[Ch.\ 5 Traps]
+\begin{pitfallbox}[Ch.\ 5 Implementation Pitfalls]
 \begin{itemize}
   \item \code{skimage.restoration.wiener(..., reg=None)} uses Laplacian regularization and matches \code{cls_filter(..., gamma=balance)} to \code{1e-12} (NOT scalar-$K$ Wiener!).
   \item Symmetric disks mask Radon angle sign bugs; always verify off-center peaks!

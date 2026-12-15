@@ -46,7 +46,7 @@ Di Zenzo catches \textbf{isoluminant} edges ($Y=\text{const}$ where Sobel $=0$) 
 \columnbreak
 
 \section*{5. Library Pitfalls}
-\begin{pitfallbox}[Ch.\ 6 Traps]
+\begin{pitfallbox}[Ch.\ 6 Implementation Pitfalls]
 \begin{itemize}
   \item \code{cv2.cvtColor(..., COLOR_RGB2Lab)} quantizes $L^*\in[0,255]$ \& offsets $a^*, b^*$ by $+128$ (unlike CIE $[0,100]$)! OpenCV HSV puts $H\in[0,179]$.
   \item Always pass \code{clip=True} in \code{hsi_to_rgb} / \code{lab_to_rgb} after contrast stretching to clamp out-of-gamut corners to $[0, 1]$.

@@ -47,7 +47,7 @@ $B_h(f) = (f\bullet b) - f \ge 0$ (\code{black_top_hat}: dark pits).
 \columnbreak
 
 \section*{5. Critical Pitfalls \& API (24 Exports)}
-\begin{pitfallbox}[Ch.\ 9 Traps]
+\begin{pitfallbox}[Ch.\ 9 Implementation Pitfalls]
 \begin{itemize}
   \item \code{skimage.morphology.dilation} skips $\hat{B}$ reflection: match asymmetric kernels via \code{se[::-1, ::-1]}.
   \item \code{fill_holes} MUST flood BG with 4-conn.\ \code{cross_se(3)}, never 8-conn.\ \code{square_se(3)}.

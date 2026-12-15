@@ -15,7 +15,7 @@
 \begin{itemize}
   \item \textbf{Cones} (photopic, fovea, color) vs.\ \textbf{Rods} (scotopic, peripheral, gray).
   \item \textbf{Weber ratio:} $\Delta I_c / I \approx 0.01\text{--}0.02 \implies$ brightness scales $\propto \log I$.
-  \item \textbf{Visual traps:} \emph{Mach bands} (edge overshoot) \& \emph{simultaneous contrast} invalidate eyeball grading.
+  \item \textbf{Perceptual limits:} \emph{Mach bands} (edge overshoot) \& \emph{simultaneous contrast} invalidate subjective inspection.
 \end{itemize}
 \begin{formulabox}[Image Formation Model]
 $f(x,y) = i(x,y)\,r(x,y)$, \quad $0 < i < \infty$, \;\; $0 \le r \le 1$.
@@ -62,7 +62,7 @@ $M = T(c_r,c_c)\,R(\theta)\,T(-c_r,-c_c)$ \quad (in \code{(row, col)} axes).
 \textbf{Why Inverse Mapping:} Evaluating $M^{-1}(r',c',1)^T$ with bilinear lookup prevents forward-splat interior holes. Requires $\det(M)\neq 0$.
 
 \section*{6. Library Alignment Pitfalls}
-\begin{pitfallbox}[Ch.\ 2 Implementation Traps]
+\begin{pitfallbox}[Ch.\ 2 Implementation Pitfalls]
 \begin{itemize}
   \item \code{cv2.INTER_NEAREST} uses top-left \code{floor(i*src/dst)}, whereas \code{dip} \& \code{skimage(order=0)} use half-pixel center! (\code{cv2.INTER_LINEAR} matches!).
   \item \code{scipy.ndimage.affine_transform} takes \code{inv_mat[:2,:2]} and \code{offset=inv_mat[:2,2]}; \code{dip} takes forward $3\times 3$ \code{mat}.
@@ -72,7 +72,7 @@ $M = T(c_r,c_c)\,R(\theta)\,T(-c_r,-c_c)$ \quad (in \code{(row, col)} axes).
 
 \columnbreak
 
-\section*{7. \texttt{dip.fundamentals} Quick API}
+\section*{7. \texttt{dip.fundamentals} API (10 Exports)}
 \begin{practicebox}[Public Functions (\texttt{src/dip/fundamentals.py})]
 \begin{itemize}
   \item \code{quantize(image, levels, *, data_range=1.0)} (\code{levels >= 2})

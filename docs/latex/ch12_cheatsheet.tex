@@ -40,7 +40,7 @@ $\delta_{\ell-1} = (\delta_\ell W_\ell^T)\odot g'(\mathbf{Z}_{\ell-1})$, Adam ($
 \end{itemize}
 
 \section*{3. Critical Pitfalls \& Conventions}
-\begin{pitfallbox}[Ch.\ 12 Traps]
+\begin{pitfallbox}[Ch.\ 12 Implementation Pitfalls]
 \begin{itemize}
   \item Use shifted softmax ($d_j - \max d$) and \code{slogdet} to stop overflow.
   \item Check central finite diffs in \code{float64}; \code{cm[y_true, y_pred]} puts truths on rows and predictions on columns.
@@ -49,7 +49,7 @@ $\delta_{\ell-1} = (\delta_\ell W_\ell^T)\odot g'(\mathbf{Z}_{\ell-1})$, Adam ($
 
 \columnbreak
 
-\section*{4. \texttt{dip.classification} API}
+\section*{4. \texttt{dip.classification} API (12 Exports)}
 \begin{practicebox}[Exports (\texttt{src/dip/classification.py})]
 \begin{itemize}
   \item \textbf{Classical:} \code{template_match_ncc}, \code{MinimumDistanceClassifier}, \code{GaussianBayesClassifier}.

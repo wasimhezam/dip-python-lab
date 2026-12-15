@@ -23,7 +23,6 @@ Every chapter follows the exact same engineering loop so learning, verification,
 - **Status:** **Complete** ([docs/ch01_system_overview.md](ch01_system_overview.md), [src/dip/utils.py](../src/dip/utils.py))
 - **Gonzalez 4e Scope (pp. 17–46):** Sec. 1.1–1.5 — $f(x, y)$ image model; low/mid/high-level processing; EM and non-EM imaging modalities; fundamental steps (Fig. 1.23); hardware/software components & storage budgets (Fig. 1.24).
 - **Already Built:** Package structure (`pyproject.toml`, `environment.yml`, `LICENSE`, `ATTRIBUTION.md`), `dip` conda env + VS Code testing/Jupyter setup, `dip.utils` (`to_float64`, `to_uint8`, `mse`, `psnr`, synthetic phantoms), and [ch01_system_overview.md](ch01_system_overview.md) (Fig. 1.23 Mermaid diagram + storage budget).
-- **Nothing Left to Code:** Only update status badges in `README.md` as later chapters finish.
 
 ---
 
@@ -35,13 +34,9 @@ Every chapter follows the exact same engineering loop so learning, verification,
   - Sec. 2.5: Pixel adjacency (4-, 8-, $m$-adjacency), connected components, distance metrics ($D_e, D_4, D_8$).
   - Sec. 2.6: Basic mathematical tools (array vs. matrix ops, linear vs. nonlinear, image arithmetic/averaging, set/logic ops, affine geometric transforms, forward vs. inverse mapping).
 - **Companion Depth:** Jain Ch. 4 (2D sampling theorem, Nyquist/aliasing, Lloyd-Max optimal quantizer).
-- **Already Built:** `quantize`, `downsample`, `resize_nearest`, `resize_bilinear`, `connected_components` (4/8 BFS), `distance_map` ($D_e, D_4, D_8$) + 5 passing tests.
-- **Remaining Build Targets (Tier 1):**
-  - `resize_bicubic(image, output_shape)`: implement bicubic Catmull-Rom / Keys kernel interpolation and compare PSNR/edge sharpness vs. nearest & bilinear.
-  - `affine_transform(image, matrix, output_shape)`: implement **inverse mapping** + bilinear sampling (proving why forward mapping creates holes).
-  - `average_noisy_frames(...)` / arithmetic demo helper: verify SNR/PSNR improvement $\propto \sqrt{K}$ over $K \in \{1, 4, 16, 64\}$ Gaussian-corrupted frames.
-- **Tests to Add:** `affine_transform` rotation/translation/scaling parity vs. `cv2.warpAffine` / `skimage.transform.warp`; bicubic boundary & constant-image preservation; noise-averaging variance reduction scaling ($1/K$).
-- **GitHub Visual Output (`experiments/figures/`):**
+- **Implemented Module (`src/dip/fundamentals.py`):** `quantize`, `downsample`, `resize_nearest`, `resize_bilinear`, `resize_bicubic` (Catmull-Rom Keys kernel), `rotation_matrix`, `affine_transform` (inverse mapping eliminating forward-splat holes), `average_images`, `connected_components` (4/8 BFS), and `distance_map` ($D_e, D_4, D_8$).
+- **Verified `pytest` Invariants (`8/8` passing):** Quantization bounds, raw decimation aliasing, `1e-12` nearest/bilinear parity vs. `skimage` & `cv2.INTER_LINEAR`, bicubic invariance/PSNR superiority, `1e-12` SciPy interior affine parity + singular-matrix guard, $K=16$ Gaussian noise variance reduction ($\sigma^2/16$), 4/8 component label parity, and $D_8 \le D_e \le D_4$ EDT parity.
+- **Visual Output (`experiments/figures/`):**
   - `ch02_sampling_quantization_interpolation.png`: Zone-plate aliasing grid + 8-bit→2-bit false-contouring PSNR table + nearest vs. bilinear vs. bicubic zoom crop + inverse vs. forward rotation hole comparison.
 
 ---
@@ -55,14 +50,9 @@ Every chapter follows the exact same engineering loop so learning, verification,
   - Sec. 3.5: Smoothing filters (box, Gaussian, order-statistic: median, min, max).
   - Sec. 3.6–3.8: Sharpening (Laplacian, unsharp masking, highboost, Sobel gradient), DoG/bandpass spatial filters from lowpass, combined spatial enhancement pipeline.
 - **Companion Depth:** DIPUM3E Ch. 3 (conceptual project specs only).
-- **Already Built:** `negative`, `log_transform`, `gamma_transform`, `histogram_equalize`, `histogram_match`, `pad_image`, `correlate2d`, `convolve2d`, `separate_kernel`, `is_separable`, `convolve2d_separable`, `gaussian_kernel`, `laplacian_kernel`, `sobel_gradients`, `unsharp_mask` + 6 passing tests.
-- **Remaining Build Targets (Tier 1):**
-  - `contrast_stretch(image, r1, s1, r2, s2)` & `bit_plane_slice(image)` (and top-$k$ bit-plane reconstruction).
-  - `local_histogram_equalize(image, window_size)` & `local_statistics_enhance(...)` (Sec. 3.3.3–3.3.4).
-  - `order_statistic_filter(image, size, stat="median"|"min"|"max")` (Sec. 3.5.2).
-  - `combine_spatial_enhancement(image)` (Sec. 3.8 multi-stage pipeline: Laplacian + Sobel-smoothed gradient mask + gamma).
-- **Tests to Add:** `median_filter` exact parity with `scipy.ndimage.median_filter`; bit-plane lossless reconstruction invariant ($\sum_{b=0}^7 2^b P_b = I$); separable vs. 2D timing speedup check.
-- **GitHub Visual Output (`experiments/figures/`):**
+- **Implemented Module (`src/dip/spatial.py`, 24 exports):** `negative`, `log_transform`, `gamma_transform`, `contrast_stretch`, `bit_plane_slice`, `reconstruct_from_bit_planes`, `histogram_equalize`, `histogram_match`, `local_histogram_equalize`, `box_kernel`, `local_statistics_enhance`, `pad_image`, `correlate2d`, `convolve2d`, `separate_kernel`, `is_separable`, `convolve2d_separable`, `order_statistic_filter`, `gaussian_kernel`, `dog_bandpass_kernel`, `laplacian_kernel`, `sobel_gradients`, `unsharp_mask`, and `combine_spatial_enhancement` (all 8 Gonzalez Sec. 3.8 stages).
+- **Verified `pytest` Invariants (`11/11` passing):** Transform identities, threshold boundaries, lossless 8-plane recovery, MSB vs. LSB PSNR bounds, local HE / local-stat dark-feature lift, `1e-12` parity vs. `scipy.signal` / `scipy.ndimage` / `cv2.filter2D`, SVD separable equivalence vs. non-separable Laplacian guard, order-statistic impulse PSNR superiority, and all Sec. 3.8 intermediate outputs.
+- **Visual Output (`experiments/figures/`):**
   - `ch03_spatial_enhancement.png`: Global vs. local histogram equalization, salt-and-pepper noise (Gaussian blur failure vs. median filter success), and full Sec. 3.8 multi-step enhancement pipeline.
 
 ---
@@ -155,8 +145,8 @@ Every chapter follows the exact same engineering loop so learning, verification,
   - Sec. 8.2–8.8: **Huffman coding**, Golomb coding, **Arithmetic coding** (concept/prototype), LZW, **Run-Length Encoding (RLE)**, bit-plane coding.
   - Sec. 8.9–8.12: **Block Transform Coding (JPEG-like $8\times 8$ DCT + luminance quantization matrix + zigzag + RLE/Huffman)**, Predictive coding (**DPCM**), Wavelet coding (quantized DWT subbands), basic spatial/DCT **digital watermarking** (invisible robust vs. fragile).
 - **Companion Depth:** Jain Ch. 11 (Rate-distortion theory, bit allocation, DPCM analysis).
-- **Build Strategy (Tier 1 Core Coders + Tier 2 JPEG Toy Codec):**
-  - **From-Scratch:** `image_entropy`, `huffman_encode` / `huffman_decode`, `rle_encode` / `rle_decode`, `dpcm_encode` / `dpcm_decode`, `jpeg_like_compress` / `decompress` ($8\times 8$ DCT + standard JPEG luminance quantization table scaled by quality factor + zigzag scan), and a minimal DCT mid-band watermark embed/extract demo.
+- **Build Strategy (Tier 1 Core Coders + Tier 2 JPEG Block Codec):**
+  - **From-Scratch:** `image_entropy`, `huffman_encode` / `huffman_decode`, `rle_encode` / `rle_decode`, `lzw_encode` / `lzw_decode`, `dpcm_encode` / `dpcm_decode`, `jpeg_like_compress` / `jpeg_like_decompress` ($8\times 8$ DCT + standard JPEG luminance quantization table scaled by quality factor + zigzag scan), `wavelet_compress_quantized`, and DCT/LSB digital watermark embed/detect helpers.
   - **Reference Benchmark:** `PIL` JPEG encoder across quality factors (`q=10..95`) for empirical Rate-Distortion comparison.
 - **Required `pytest` Invariants:**
   - Prefix-free property of generated Huffman codes + average bit length satisfies Shannon bounds $H \le L_{\text{avg}} < H + 1$.
@@ -231,7 +221,7 @@ Every chapter follows the exact same engineering loop so learning, verification,
   - Sec. 12.5–12.7: Fully connected deep neural networks (scalar + **matrix backpropagation** derivation!), **Deep Convolutional Neural Networks** (convolution & pooling backprop), practical training details.
 - **Companion Depth:** DIPUM3E Ch. 14 (fast distance computation, classical vs. CNN experiments) & Sonka Ch. 9 (SVM, boosting, random forests).
 - **Build Strategy (Tier 1 Classical + Micro-Backprop; Tier 2 PyTorch CNN):**
-  - **From-Scratch (NumPy):** `MinimumDistanceClassifier`, `GaussianBayesClassifier`, and a minimal `MLPClassifierNumPy` + tiny `conv2d_backward` verification (verified with finite-difference gradient checking!).
+  - **From-Scratch (NumPy):** `template_match_ncc`, `MinimumDistanceClassifier`, `GaussianBayesClassifier` (`"full"`, `"pooled"`, `"diag"`), `MLPClassifierNumPy` (He/Xavier + Adam), vectorized `im2col` `conv2d_forward`/`conv2d_backward`, `maxpool2d_forward`/`maxpool2d_backward` (verified with double-precision finite-difference and PyTorch autograd parity checks), and `confusion_matrix_metrics`.
   - **Library / Deep Learning Benchmark:** `sklearn` (SVM / Random Forest / Naive Bayes on Ch. 11 GLCM + Hu + PCA features) vs. `PyTorch` (`torch` / `torchvision` CNN trained on a compact open benchmark dataset such as `sklearn.datasets.load_digits` or `torchvision.datasets` FashionMNIST/CIFAR subset).
 - **Required `pytest` Invariants:**
   - `GaussianBayesClassifier` recovers exact linear boundary on equal-covariance synthetic Gaussians and achieves $>95\%$ accuracy on well-separated clusters.
@@ -242,12 +232,14 @@ Every chapter follows the exact same engineering loop so learning, verification,
 
 ---
 
-## 2. Immediate Next Steps (Step-by-Step Order)
+## 2. Project Completion & Publication Record
 
-1. **Commit this Master Plan & Ch. 1 Docs:** Commit `docs/MASTER_PLAN.md`, `docs/ch01_system_overview.md`, updated `README.md`, and your local metadata/notebook edits cleanly and `git push`.
-2. **Finish Chapter 2 (`dip.fundamentals`) & Chapter 3 (`dip.spatial`):**
-   - Build `resize_bicubic`, `affine_transform` (inverse mapping), `contrast_stretch`, `bit_plane_slice`, `local_histogram_equalize`, `order_statistic_filter`, and the Sec. 3.8 combined enhancement pipeline.
-   - Add unit tests in `tests/test_fundamentals.py` and `tests/test_spatial.py` (`pytest` 100% passing + `ruff` clean).
-   - Export `ch02_*.png` and `ch03_*.png` into `experiments/figures/` and embed them in `README.md`.
-3. **Move sequentially Chapter 4 $\rightarrow$ Chapter 12:** Start each chapter with a quick priority/math check, implement & test module by module, and push each completed chapter cleanly to GitHub.
-4. **Wednesday Check-In (Whenever Ready):** Generate a crisp summary/report directly from your live GitHub commits, passing test suite, and visual outputs.
+All 12 textbook chapters specified in this blueprint have been implemented, verified, and published:
+
+1. **Core Engineering Modules (`src/dip/`, Chapters 1–12):** `12` self-contained clean-room modules (`5,383` lines, `203` exports) passing Ruff formatting/lint and GitHub Actions CI.
+2. **Quantitative Verification (`tests/`, `73/73` passing):** Automated unit test suites verifying mathematical invariants and numerical parity (`1e-10`–`1e-12`) against `scipy`, `skimage`, `cv2`, `pywt`, `sklearn`, and `torch`.
+3. **Experimental Benchmarks (`experiments/`):** `12` Jupyter notebooks and `12` visual failure-mode/benchmark PNG grids under `experiments/figures/`.
+4. **Formal Documentation, LaTeX Compendium & Releases:**
+   - Architecture & Technical Report: [docs/technical_report.md](technical_report.md)
+   - Portable Study Guides & Printable Booklets: [docs/latex/Makefile](latex/Makefile) (`12` chapter summaries, `12` landscape cheat sheets, master booklet targets, and Overleaf bundle)
+   - GitHub Releases & Packages: Tagged releases (`v1.0.0`, `v1.1.0`) with automated wheels, GHCR container images, compiled study PDFs, and Overleaf archive assets.

@@ -127,7 +127,7 @@ Generated cleanly via \code{experiments/ch04_frequency_filtering.ipynb}: illustr
 
 \section{Practical Engineering Caveats \& Symmetry Safeguards}
 
-\begin{pitfallbox}[Four Critical Frequency-Domain Implementation Traps]
+\begin{pitfallbox}[Four Critical Frequency-Domain Pitfalls]
 \begin{enumerate}
   \item \textbf{Centered Grid Coordinate Symmetry on Odd Sizes:} Constructing frequency grids naively via \code{np.arange(-P//2, P//2)} breaks exact Hermitian symmetry on odd dimensions such as $(63, 65)$, leaving large non-zero imaginary parts after \code{ifft2}. Using \code{np.fft.fftshift(np.fft.fftfreq(P, d=1.0/P))} maps DC identically to $0$ on even AND odd sizes, holding $\max|\operatorname{Im}(g)| < 10^{-12}$.
   \item \textbf{Notch Wrapping at Nyquist Borders:} On an even $P \times Q$ rectangle, the Nyquist index $-P/2$ has no $+P/2$ mirror inside linear coordinates. Wrapping differences via \code{np.mod(uu +- uk + P/2, P) - P/2} preserves exact conjugate pairing everywhere.

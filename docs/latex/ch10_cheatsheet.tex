@@ -38,7 +38,7 @@ Global Otsu fails on uneven illumination ramps; local odd-window adaptive filter
 \end{theorybox}
 
 \section*{4. Critical Pitfalls}
-\begin{pitfallbox}[Ch.\ 10 Implementation Traps]
+\begin{pitfallbox}[Ch.\ 10 Implementation Pitfalls]
 \begin{itemize}
   \item Round magnitudes (\code{1e-12}) in Canny NMS \& zero outer 1-px frame so step edges stay 1-px thin.
   \item $+45^\circ$ angle (\code{+y} down) puts NMS neighbors at \code{(r-1,c-1)} vs.\ \code{(r+1,c+1)}.

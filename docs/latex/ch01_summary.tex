@@ -143,7 +143,7 @@ Note the practical NumPy nuance: while mathematically a binary image requires $1
 
 \subsection{Quantitative Fidelity Metrics ($\text{MSE}$ \& $\text{PSNR}$)}
 
-Visual ("eyeball") inspection cannot detect subtle quantization drift, signed truncation, or normalization bugs. Every pipeline stage must be anchored by deterministic $L_2$ distortion metrics over $|\Omega| = M \cdot N \cdot C$ elements:
+Qualitative visual inspection alone cannot detect subtle quantization drift, signed truncation, or normalization bugs. Every pipeline stage must be anchored by deterministic $L_2$ distortion metrics over $|\Omega| = M \cdot N \cdot C$ elements:
 
 \begin{formulabox}[Mean Squared Error (MSE) \& Peak Signal-to-Noise Ratio (PSNR)]
 Let $R, T \in \Rbb^{M \times N}$ (or $\Rbb^{M \times N \times C}$) denote the reference and target images cast to \code{float64}:
@@ -159,7 +159,7 @@ Let $R, T \in \Rbb^{M \times N}$ (or $\Rbb^{M \times N \times C}$) denote the re
 where $D > 0$ is \code{data_range} (typically $D = 1.0$ for normalized floats in $[0, 1]$, or $D = 255.0$ for unnormalized 8-bit dynamic ranges).
 \end{formulabox}
 
-\begin{pitfallbox}[Three Common Fidelity Evaluation Traps]
+\begin{pitfallbox}[Three Critical Fidelity Evaluation Pitfalls]
 \begin{enumerate}
   \item \textbf{Unsigned Wraparound Bug:} Subtracting two \code{uint8} NumPy arrays directly evaluates $(a - b) \bmod 256$ (so \code{uint8(10) - uint8(20) == 246}), massively corrupting $\text{MSE}$. Both inputs MUST be promoted to \code{float64} prior to differencing.
   \item \textbf{Inconsistent \texttt{data\_range} ($D$):} Measuring a normalized $[0, 1]$ error against $D = 255.0$ inflates PSNR by $+20\log_{10}(255) \approx +48.13\,\text{dB}$. Keep $D = 1.0$ matched to normalized \code{float64} data, or pass consistent scales to both inputs.
